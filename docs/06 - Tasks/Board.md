@@ -5,7 +5,7 @@ updated: 2026-11-29
 
 Open work only. A finished lane moves to the [[Devlog]] in the same turn. Rules: [[How We Work]].
 
-`main` holds lanes 7 to 13, 16, the first half of 14, steady checks and the CI fix since 2026-11-29 (`1bb7d14`, GitHub CI green for the first time since April). `day-2` also holds harness step 1, the model port, verified on 2026-11-29 (see the [[Devlog]]), and waits for the owner's word to move `main`. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
+`main` holds lanes 7 to 13, 16 and 17, the first half of 14, steady checks, the CI fix and harness step 1, the model port, since the evening of 2026-11-29 (merge of lane 17: `6292585`). New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
 
 ## Lanes with a go
 
@@ -15,31 +15,28 @@ The owner on 2026-11-27, in the evening, paraphrased: this should be a tool for 
 
 | Lane | What | Status |
 |---|---|---|
-| 17 a first view you can read | A floor under the page's own fit so text stays 9 px or more, plain words in the bar, bigger pin areas, a sheet in a narrow window. The minimap is off behind a switch and the legend no longer opens by itself (the owner, 2026-11-29) | gated, verified (20 of 25), fixed at `202d3fb`. Waits for the owner's look at its frames, see [[readable]] |
-| 18 steady boxes | Opening a fold or an intent moves only what it must. Keep every other box where it was and push apart what overlaps, from the research of 2026-11-28 | after 17, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
-| 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, comes after lane 17, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). The data holds the time of a lane's newest change only, so "since when" needs one more field |
+| 18 steady boxes | Opening a fold or an intent moves only what it must. Keep every other box where it was and push apart what overlaps, from the research of 2026-11-28 | next, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
+| 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, is next, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). The data holds the time of a lane's newest change only, so "since when" needs one more field |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 |
 
-### Handoff (2026-11-29, about 8 AM)
+### Handoff (2026-11-29, about 4 PM)
 
-Done since 4 AM, see the [[Devlog]]:
+Done today, see the [[Devlog]]:
 
-- The model port is verified (14 of 15, the fail fixed) and on `day-2` at `fd2bf5b`, pushed. A live default run passed for $0.0033.
+- `main` moved to `day-2` on the owner's word, after a full gate on the merged head: verify, the 10 end-to-end scripts, and `e2e-readable` five times. It brings the model port (verified, 14 of 15, the fail fixed) and lane 17 (verified, 20 of 25, fixed on the owner's two calls).
 - The slow git-backed tests in `live-activity.test.ts` got a 30 s budget (`8875c7a`). They had failed 4 of 6 full gate runs that morning.
-- Lane 17 merged `day-2`, passed its full gate, a verifier (20 of 25), a fix round on the owner's two calls (`c29cea5`), and a sheet fix (`202d3fb`): `PASS all`, 688 tests.
+- Two thoughts of the owner are on the list as calls 14 and 15, for research later.
 - The end-of-day page the owner asked for is published (private, link in the owner's notes).
 
-Nothing is running. Waiting in the worktrees:
-
-- Lane 17, `readable` (`.wt/readable`) at `202d3fb`, pushed. Not merged: it waits for the owner's look at its frames (call A on the page). `e2e-readable` ran once after the last commit, 5 of 5 before it.
+Nothing is running. No lane is in work.
 
 Next, in order:
 
-1. On the owner's yes to lane 17: `e2e-readable` five times on `202d3fb`, merge `readable` into `day-2`, then the full gate on `day-2` (verify, the 10 scripts and `e2e-readable`).
-2. On the owner's word naming `main`: move `main` to `day-2` and push. Auto mode blocks that push otherwise.
-3. Then lane 18 ([[steady-boxes]]) and the second half of lane 14 ([[agents-view]]) side by side, then lane 15. Frames of lane 13's merged state are still to take (`node tools/e2e-nested.mjs --frames`). Extension leftovers: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
+1. Lane 18 ([[steady-boxes]]) and the second half of lane 14 ([[agents-view]]) side by side, then lane 15.
+2. `e2e-fold` and `e2e-nested` look for the real report two folders up, so in the main checkout they skip their block on this repo. Give them the fix `e2e-readable` got (see Known).
+3. Frames of lane 13's merged state are still to take (`node tools/e2e-nested.mjs --frames`). One run of it on 2026-11-29 failed with "the title moved 482 px on open", but it was started by mistake while five `e2e-readable` runs used the same checkout and its page build. Run it alone before reading anything into that. Extension leftovers: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
 
-Open for the owner: lane 17's look, moving `main`, pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`), and calls 3, 4 and 8 to 13 below. Call 3 unblocks the most.
+Open for the owner: pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`, `readable`), and calls 3, 4 and 8 to 15 below. Call 3 unblocks the most.
 
 The run log of the day is `.runs/day-3/log.jsonl`.
 
@@ -105,17 +102,16 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - The run log reader takes the last 1 MB of a log. One line longer than that makes a lane's role, model, effort and task fall back to none, and the branch name is shown.
 - What a real git leaves behind when it is killed at the 3 second limit in the middle of a write is not tested. With a slow fake git: no process and no lock file left.
 - The group names in the bar ("Spec", "Checks", "Drift") show only in a wide window.
-- 6 of 16 pin handles have no title, on code file and inferred nodes. Seen by the lane 11 verifier, not checked on the commit before that lane.
 
 - In the editor panel, while the page has the focus, VS Code's own shortcuts (Ctrl+P, Ctrl+Shift+P, Ctrl+B) do not fire, and Esc does not give the focus back. A click on the code, a tab or the explorer does. The page's own keys work. Seen by the lane 16 verifier.
 - In the editor panel the page stays dark when the editor is light. The theme is not passed in yet.
-- Nothing on the page names the open folder or says that it is live.
 - The live server picks a new port each run, and the page remembers "legend closed" per address. So the legend very likely opens again on every start. Reasoned, not yet seen by running it twice. A stable address per workspace would fix it.
 - The panel's messages for a missing `node` and for a server that exits early are proven by unit tests only. The missing page case is proven end to end.
 - Unfolding one concept lays out the whole graph again, so the other concepts move and part of the graph leaves the view. The unfolded concept's header stays put. F fits again.
 - Unfolding the largest concept of this repo (16 proposals) takes 1.0 to 1.2 s: about 0.5 s of layout, the rest is drawing. A layout cache was tried and did not help.
-- At 480 px wide this repo's graph fits but its text is too small to read, and the code files lie outside the first view. A narrow panel needs levels of detail (ADR 0031, step 7) or a layout that stacks.
-- On a first visit in a wide window the legend lies over the right edge of the graph until it is closed.
+- The first view starts readable at zoom 0.7 and shows part of this repo's graph. The code files lie outside it at every width, and F shows all at a zoom too small to read in a narrow panel. Levels of detail (ADR 0031, step 7) or a layout that stacks would help.
+- The minimap is off by a switch (`OVERVIEW_TUNING`). On this repo it showed a near empty box, because the code block is about 9 times wider than the spec block. It can come back once the code block has its own layout.
+- `e2e-fold` and `e2e-nested` find the real inference report two folders up, so in the main checkout they skip their block on this repo and still pass. `e2e-readable` now looks in its own folder first. The other two need the same fix.
 - The third block of `e2e-wires` (40 proposals in one concept) has no wire coming into that concept, so its "0 crossings" proves little. The repo block with the real report is the real proof.
 - The code block lies below the spec block and outside the first view, on the example too. A row of an open intent leads there, nothing else on the first view says it exists. Seen by the walk and by the lane 13 verifier.
 - Proposals do not open to show the code they cite. Lane 15 is where that belongs.

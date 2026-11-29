@@ -418,3 +418,21 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 - Comparing a timing across lanes only holds on the same machine state. Alternating runs of both heads showed lane 17 costs about 120 ms, where the old numbers suggested 500.
 
 **Cost.** Lane 17 verifier: sonnet at medium, 222k tokens, 38 minutes. Fix round: sonnet at medium, 163k tokens, 66 minutes. Page draft: sonnet at medium, 181k tokens, 7 minutes.
+
+### 2026-11-29, about 4 PM  Lane 17 and the model port on main
+
+**What happened.** The owner said to merge into main, with lane 17 included. Lane 17 merged into `day-2` (`6292585`), the full gate ran on that head, and `main` moved to `day-2`.
+
+- The gate: verify and the 10 end-to-end scripts passed. `e2e-readable` failed 5 of 5 before it tested anything: it looked for the real inference report two folders up, which is right from `.wt/<lane>` and wrong in the main checkout. It now looks in its own folder first. `e2e-fold` and `e2e-nested` have the same lookup and quietly skip their block on this repo in the main checkout. That is on Known.
+- Two thoughts of the owner went on the Board for research later: intents that go stale against each other (call 14), and workflow preferences a person can set (call 15).
+
+**Why it matters.** `main` now has the readable first view and a model port that is not tied to one provider.
+
+**Evidence.** On `6292585`: `PASS all (126.3s) - 4 steps, 688 tests`, and `e2e-live`, `e2e-edit`, `e2e-wires`, `e2e-drift-marks`, `e2e-inferred`, `e2e-agents`, `e2e-glance`, `e2e-fold`, `e2e-nested`, `e2e-extension` PASS. `e2e-readable` after its fix: see the run log.
+
+**Not verified.** `e2e-fold` and `e2e-nested` did not run their block on this repo in this gate. GitHub CI on the new `main` was not watched to the end in this session.
+
+**Lessons.**
+
+- A `node -e` script in double quotes ran every backtick in its text as a shell command. One of them started `e2e-nested --frames`, which rebuilt the page while `e2e-readable` used it. Write text with backticks through a file or a quoted heredoc, never inside a double-quoted shell string.
+- A script that finds the main checkout by going two folders up works only from a worktree. Look in the script's own folder first.
