@@ -1,11 +1,11 @@
 ---
-updated: 2026-11-27
+updated: 2026-11-29
 ---
 # Board
 
 Open work only. A finished lane moves to the [[Devlog]] in the same turn. Rules: [[How We Work]].
 
-`main` holds everything through lane 12, the first half of lane 14 and lane 16. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
+`main` holds lanes 7 to 13, 16, the first half of 14, steady checks and the CI fix since 2026-11-29 (`1bb7d14`, GitHub CI green for the first time since April). New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
 
 ## Lanes with a go
 
@@ -15,21 +15,31 @@ The owner on 2026-11-27, in the evening, paraphrased: this should be a tool for 
 
 | Lane | What | Status |
 |---|---|---|
-| 13 open an intent | Its code nested inside, in place. Call 2, the recommended way unless the owner picks the other. Held-back checks are written (`.runs/night-1/held-out/nested-code.md`, not in git) | in work since 2026-11-28, see [[nested-code]] |
-| 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, comes after lane 13. The data holds the time of a lane's newest change only, so "since when" needs one more field |
+| 17 a first view you can read | A floor under the page's own fit so text stays 9 px or more, a minimap, plain words in the bar, bigger pin areas, a sheet in a narrow window. From the walk and the research of 2026-11-28. Held-back checks are written (`.runs/night-2/held-out/readable.md`, not in git) | in work since 2026-11-28, see [[readable]] |
+| harness step 1, the model port | The judge and the inference call one port. Claude stays the default, a `fetch` adapter reaches any OpenAI-compatible endpoint ([[0033-a-harness-not-tied-to-one-provider]]) | built and green at `cc10db7` on branch `model-port`, 656 tests. Not verified yet, see [[model-port]] (held-back checks in `.runs/day-3/held-out/model-port.md`) |
+| 18 steady boxes | Opening a fold or an intent moves only what it must. Keep every other box where it was and push apart what overlaps, from the research of 2026-11-28 | after 17, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
+| 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, comes after lane 17, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). The data holds the time of a lane's newest change only, so "since when" needs one more field |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 |
 
-### Handoff (2026-11-28, 1:30 AM)
+### Handoff (2026-11-29, about 4 AM)
 
-Done and on `main`: lane 11 (merge `c5cbcc6`), the first half of lane 14 (merge `cc08318`), lane 16 (merge `5e8a320`) with [[0032-a-thin-vs-code-extension-around-the-page]], and lane 12 (merge `da33e2b`). Nothing is in flight. No agent is running.
+Done: steady checks on `day-2` (merge `08eb8ec`), then `main` moved to `day-2` after a full clean gate: `PASS all`, 624 tests, and all 10 end-to-end scripts in one pass. Harness research, the owner's pick and ADR 0033. Step 1 built. See the [[Devlog]].
+
+Nothing is running. In the worktrees, waiting:
+
+- `model-port` (`.wt/model-port`), green at `cc10db7`, not verified.
+- Lane 17, `readable` (`.wt/readable`), built at `e1271cd` on top of lane 13, not gated or verified. Faults seen in its frames before any verifier: the minimap is a black box with a speck on this repo (the code block is about 18700 by 16500 px), and at 480 px the sheet cuts off the Save row. `e2e-nested` failed 2 of 3 on this branch before steady checks.
 
 Next, in order:
 
-1. Lane 13 (open an intent, and a click on code opens the file in the editor through `openInEditor` in `packages/webview/src/transport/shell-bridge.ts`). It needs a lane note and held-back checks first. Every page lane gets narrow-width checks at 900 and 480 px and is tried inside the editor panel.
-2. Done on 2026-11-28: a walk through the page and the editor panel as a first-time user, 18 ranked moments with frames, in [[2026-11-28 First Use Walk]]. The owner asked for polish and UX passes that night, so the fixes that change no direction go into a polish lane after lane 13. The ones that change how the tool is used are calls 10 and 11 below.
-3. For the extension: the line above a bound function (needs call 3), one status bar item, the editor's theme passed into the page, a stable address per workspace so the page remembers what was closed.
+1. Verify `model-port`: a fresh verifier (sonnet, medium) with `.runs/day-3/held-out/model-port.md`. Check 16 is one live default run by the orchestrator, a few cents. Then merge into `day-2` and `main`.
+2. Lane 17: merge `day-2` into `readable`, run `e2e-nested` five times there (a fail is a real fault between lanes 13 and 17), gate it (verify, the 10 scripts and `e2e-readable`), a verifier with `.runs/night-2/held-out/readable.md`, one fix round with the minimap and the sheet. Frames to the owner, then merge.
+3. The owner asked for an end-of-day page: what was built, how each piece works with a diagram each, the frames, the open calls. Make it once 1 and 2 are in.
+4. Then lane 18 ([[steady-boxes]]) and the second half of lane 14 ([[agents-view]]) side by side, then lane 15. Frames of lane 13's merged state are still to take (`node tools/e2e-nested.mjs --frames`). Extension leftovers: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
 
-Open for the owner: calls 3, 4, 8 and 9 below, and whether to prune the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`).
+Open for the owner: calls 3, 4 and 8 to 13 below. Call 3 unblocks the most. Also whether to prune the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, and now `steady-checks`).
+
+The run log of the day is `.runs/day-3/log.jsonl`.
 
 Lane 11 (at a glance: the state bar, the legend, the robot, key hints) is on `main` since late 2026-11-27. See the [[Devlog]]. Frames with a verdict each: `docs/05 - Log/Frames/2026-11-27 Day 2/README.md`, frames `11a` to `11h`. What it left open is under Known and in call 9.
 
@@ -57,6 +67,8 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 
 10. **Does a click on a node only select it?** From the walk: with editing on, one click opens the form with Save and Cancel, and a first-time user expected a click to select and nothing more. Blueprint shows editable details on select, which is what the page does now. Recommended: keep it, and make the form look like details, not like an edit in progress.
 11. **Delete in the right-click menu?** The walk missed it. A delete removes a spec file, so it waits for a yes. Recommended: yes, with undo, and only with editing on.
+12. **A harness not tied to one provider.** Three picks in [[2026-11-29 Harness - Approaches]]: the road (recommended: two small seams, Claude stays the default), the second provider to try, and whether IntentGraph starts agents itself or only shows them. A yes needs a new ADR over point 8 of ADR 0029. The owner picked the road on 2026-11-29 ([[0033-a-harness-not-tied-to-one-provider]]), step 1 is lane `model-port`. Still open: the second provider, and whether IntentGraph starts agents itself.
+13. **Three layers and one text box.** The owner's thought of 2026-11-29: intent, how the code works, the code, and one text box as the way in. Research: [[2026-11-29 Layers and Prompt Box - Others]]. Recommended: the box writes a proposed intent you confirm, a Run sends it through the harness, and the middle layer is built per intent (not one map of the whole repo), proposed and then checked. Needs call 3 first. Thought, not a go.
 
 ## Next, not started (each needs a go)
 
@@ -81,12 +93,10 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - The ESLint guard and the two edit hooks still enforce the AgentRunner rule from the May plan. Harmless, but tied to parked code.
 - `claudemap/` is an empty link to the fork source. Nothing can be lifted until it is restored.
 - The two launcher files were tested through their script with no browser window.
-- The right-click menu may be drawn under the side panel when it opens near the right edge with the panel open. Seen once in a test log, where the panel took the click meant for a menu entry. Not confirmed by eye.
 - On the calculator example the wires script draws 0 of 8 wires, because all of them run between the spec block and the code block. Its crossing check proves nothing there.
 - The settled list under `.runs/infer` keeps its "accepted" entries after an undo. Harmless: an accepted proposal is hidden only while its intent file exists.
 - An inferred node shows no key hint until it is selected.
 - A run that dies with "out of memory" or "no space left on device" is the dev machine, not the code. Both happened on the evening of 2026-11-27 while other programs were open.
-- Code nodes in `/graph.json` carry an absolute `file://` path in `body.uri`, every module and symbol. Confirmed by the lane 14 verifier on 2026-11-27, and it is the same on `main` before that lane. The data is served on the dev machine only and is not in git, but a paste of it would show a local path. An "open in editor" link needs a path, so settle this in the lane that adds one: a path from the root, and the server knows the root.
 - The run log reader takes the last 1 MB of a log. One line longer than that makes a lane's role, model, effort and task fall back to none, and the branch name is shown.
 - What a real git leaves behind when it is killed at the 3 second limit in the middle of a write is not tested. With a slow fake git: no process and no lock file left.
 - The group names in the bar ("Spec", "Checks", "Drift") show only in a wide window.
@@ -102,3 +112,10 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - At 480 px wide this repo's graph fits but its text is too small to read, and the code files lie outside the first view. A narrow panel needs levels of detail (ADR 0031, step 7) or a layout that stacks.
 - On a first visit in a wide window the legend lies over the right edge of the graph until it is closed.
 - The third block of `e2e-wires` (40 proposals in one concept) has no wire coming into that concept, so its "0 crossings" proves little. The repo block with the real report is the real proof.
+- The code block lies below the spec block and outside the first view, on the example too. A row of an open intent leads there, nothing else on the first view says it exists. Seen by the walk and by the lane 13 verifier.
+- Proposals do not open to show the code they cite. Lane 15 is where that belongs.
+- In a browser tab a click on a code row selects the code node, and the side panel of the intent closes without a word.
+- The frames in the lane 13 folder were taken before its fix round. Frames of the merged state are still to take.
+- `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite while a CPU burner runs. It passes 22 of 22 alone. A load test needs the machine to itself.
+- `Enter` on a code row once failed to select its code. `e2e-nested` now waits for the focus first. A one-frame selection flicker in the page is suspected, not proven.
+

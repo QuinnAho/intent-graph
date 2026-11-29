@@ -18,6 +18,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { drawnBox, waitUntil } from './e2e-wait.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -91,7 +92,7 @@ async function startServer(name, dir, write) {
     for (const l of parts) s.lines.push(l);
   });
   proc.stderr.on('data', (d) => log.write(d));
-  const end = Date.now() + 90000;
+  const end = Date.now() + 240000; // the repo server indexes 2400 nodes first, 52 s under full load
   while (Date.now() < end && proc.exitCode === null && !s.lines.some((l) => l.startsWith('live: '))) await new Promise((r) => setTimeout(r, 100));
   const live = s.lines.find((l) => l.startsWith('live: '));
   if (!live) await fail(`${name} did not start, see ${join(runDir, `${name}.log`)}`);
@@ -193,6 +194,27 @@ function placesDiff(a, b) {
   }
   return { worst, what };
 }
+// the drawn nodes and their places, read once two reads a few frames apart agree
+const stablePlaces = async (p) => {
+  let last = '';
+  const t = Date.now();
+  let now = await p.evaluate(readPlaces);
+  while (JSON.stringify(now) !== last && Date.now() - t < 10000) {
+    last = JSON.stringify(now);
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    now = await p.evaluate(readPlaces);
+  }
+  return now;
+};
+// the places after a close, read once they are back within the limit or the wait is over, then the caller asserts
+const placesBackTo = async (p, want) => {
+  let diff = { worst: Infinity, what: '' };
+  await waitUntil('every node back where it was', async () => {
+    diff = placesDiff(want, await p.evaluate(readPlaces));
+    return diff.worst <= BACK_PX;
+  }).catch(() => {});
+  return diff;
+};
 async function graphShape(url) {
   const graph = await (await fetch(new URL('graph.json', url))).json();
   const kindOf = new Map(graph.nodes.map((n) => [n.id, n.kind]));
@@ -233,6 +255,19 @@ const waitVersion = async (p, before) => {
   await p.waitForFunction((v) => document.documentElement.dataset.graphVersion !== v, before, { timeout: SHOW_LIMIT_MS });
   await settled(p);
 };
+// a node outside the view is not drawn and a node still sliding is not where a click lands: wait until it is drawn
+// and still, and fit the view once if it is not drawn after a moment
+const ready = async (p, id) => {
+  for (let tries = 0; ; tries++) {
+    try { await drawnBox(p, node(id), id, 2000); return; } catch (e) {
+      if (tries >= 4) throw e;
+      await p.keyboard.press('f');
+      await settled(p);
+    }
+  }
+};
+const titleClick = async (p, id, opts) => { await ready(p, id); await p.locator(`${node(id)} [data-node-title]`).click(opts); };
+const focusNode = async (p, id) => { await ready(p, id); await p.locator(node(id)).focus(); };
 // a node outside the view is not drawn, so fit first and read the count from the drawn node
 const openNow = async (p, id) => {
   await p.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
@@ -301,7 +336,7 @@ try {
   const chips = await page.evaluate((ids) => ids.map((id) => [...document.querySelectorAll(`.react-flow__node[data-id="${id}"] [data-pin-count]`)].map((c) => c.textContent).join()), WITH_CODE);
   if (chips.some((c) => /code/.test(c))) await fail(`an intent with code still has a code chip: ${JSON.stringify(chips)}`);
   if (!/1 wire from the code block is not drawn/.test(nest[ONE].title)) await fail(`the count's title lost the wire meaning: ${nest[ONE].title}`);
-  const places0 = await page.evaluate(readPlaces);
+  const places0 = await stablePlaces(page);
   await frame(page, 'n0-fixture-closed');
   console.log(`ok closed (${secs()}s) - counts ${WITH_CODE.map((id) => `"${nest[id].text}"`).join(', ')}, none on ${NONE}, nothing open`);
 
@@ -326,15 +361,15 @@ try {
   await toggleClick(page, TWO, false);
   let h2 = await headerAt(page, TWO);
   if ((await page.evaluate(readNest))[TWO].text !== '2 code') await fail('the closed count did not go back to "2 code"');
-  let back = placesDiff(places0, await page.evaluate(readPlaces));
+  let back = await placesBackTo(page, places0);
   if (back.worst > BACK_PX) await fail(`close by click left a node ${back.worst} px off: ${back.what}`);
   console.log(`ok click (${secs()}s) - rows "${rows.map((r) => r.text).join('" then "')}", 26 px, no border, no pins, title moved ${Math.round(moved(h0, h1))} and ${Math.round(moved(h0, h2))} px, no overlap, closed back within ${back.worst} px`);
 
   // the key O on the selected node, the focus stays on it. Tab reaches the node and each row.
   const focusedNode = () => page.evaluate(() => document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id') ?? null);
-  await page.locator(`${node(TWO)} [data-node-title]`).click();
+  await titleClick(page, TWO);
   await page.waitForTimeout(400);
-  await page.locator(node(TWO)).focus();
+  await focusNode(page, TWO);
   await page.keyboard.press('o');
   await waitOpen(page, TWO, true);
   await settled(page);
@@ -344,15 +379,15 @@ try {
   await settled(page);
   if ((await focusedNode()) !== TWO) await fail(`after a second O the focus is on ${await focusedNode()}`);
   // O on a node with no code does nothing
-  await page.locator(`${node(NONE)} [data-node-title]`).click();
-  await page.locator(node(NONE)).focus();
+  await titleClick(page, NONE);
+  await focusNode(page, NONE);
   await page.keyboard.press('o');
   await page.waitForTimeout(400);
   if (Object.values(await page.evaluate(readNest)).some((x) => x.open)) await fail('O on a node with no code opened something');
   // Tab from the node before reaches the node, O opens it, Tab reaches its rows and Enter on a row does what a click does
   await page.keyboard.press('Escape');
   await page.locator('[data-edit-panel]').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
-  await page.locator(node(TWO)).focus();
+  await focusNode(page, TWO);
   await page.keyboard.press('o');
   await waitOpen(page, TWO, true);
   await settled(page);
@@ -364,11 +399,18 @@ try {
   }
   if (tabbed.length !== 2 || tabbed.some((t) => !t.ring)) await fail(`Tab reached rows ${JSON.stringify(tabbed)} of 2`);
   const target0 = two[0].target;
+  const activeRow = () => page.evaluate(() => document.activeElement?.getAttribute('data-code-row') ?? null);
   await page.keyboard.press('Shift+Tab');
+  // Enter goes to the focused row, so wait until the focus is on the first one
+  await waitUntil('the focus on the first row', async () => (await activeRow()) === '0').catch(() => {});
+  const rowAtEnter = await activeRow();
   await page.keyboard.press('Enter');
-  await page.waitForFunction((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.classList.contains('selected'), target0, { timeout: SHOW_LIMIT_MS }).catch(() => {});
-  if (!(await page.evaluate((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.classList.contains('selected'), target0))) await fail('Enter on a row did not select its code');
-  await page.locator(node(TWO)).focus();
+  const targetSelected = await waitUntil('the code node selected after Enter', () => page.evaluate((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.classList.contains('selected'), target0)).catch(() => false);
+  if (!targetSelected) {
+    await page.screenshot({ path: join(runDir, 'enter-fail.jpg'), type: 'jpeg', quality: 70 }).catch(() => {});
+    await fail(`Enter on a row did not select its code ${target0}: the focus was on row ${rowAtEnter}, selected now ${await page.evaluate(() => [...document.querySelectorAll('.react-flow__node.selected')].map((e) => e.getAttribute('data-id')).join())}, screenshot ${join(runDir, 'enter-fail.jpg')}`);
+  }
+  await focusNode(page, TWO);
   await page.keyboard.press('o');
   await waitOpen(page, TWO, false);
   await settled(page);
@@ -378,7 +420,7 @@ try {
   await page.keyboard.press('f');
   await settled(page);
   // a rename field takes the letter, nothing toggles
-  await page.locator(`${node(TWO)} [data-node-title]`).click();
+  await titleClick(page, TWO);
   await page.keyboard.press('F2');
   const field = page.locator('[data-rename-field]');
   await field.waitFor({ timeout: 3000 });
@@ -396,7 +438,7 @@ try {
 
   // the menu: show, hide, and disabled with its reason on a node with no code
   const menuPick = async (id, item) => {
-    await page.locator(`${node(id)} [data-node-title]`).click({ button: 'right' });
+    await titleClick(page, id, { button: 'right' });
     await page.locator('[data-context-menu="intent"]').waitFor({ timeout: 3000 });
     const entry = page.locator(`[data-menu-item="${item}"]`);
     const info = { label: (await entry.innerText()).trim(), disabled: (await entry.getAttribute('aria-disabled')) === 'true', title: (await entry.getAttribute('title')) ?? '' };
@@ -467,7 +509,7 @@ try {
   await page.keyboard.press('f');
   await settled(page);
   let v = await graphVersion(page);
-  await page.locator(`${node(TWO)} [data-node-title]`).click();
+  await titleClick(page, TWO);
   await page.keyboard.press('F2');
   await field.waitFor({ timeout: 3000 });
   await field.fill('Adding two numbers gives the sum');
@@ -506,7 +548,7 @@ try {
   await page.keyboard.press('f');
   await settled(page);
   const shapeAll = await graphShape(srv.url);
-  const placesClosed = await page.evaluate(readPlaces);
+  const placesClosed = await stablePlaces(page);
   const fitThen = async (id, open) => { await page.keyboard.press('f'); await settled(page); await toggleClick(page, id, open); };
   for (const id of WITH_CODE) await fitThen(id, true);
   await page.keyboard.press('f');
@@ -516,7 +558,7 @@ try {
   await frame(page, 'n4-fixture-all-open');
   const counted = Object.values(await page.evaluate(readNest)).reduce((a, x) => a + x.rows.length, 0);
   for (const id of WITH_CODE) await fitThen(id, false);
-  back = placesDiff(placesClosed, await page.evaluate(readPlaces));
+  back = await placesBackTo(page, placesClosed);
   if (back.worst > BACK_PX) await fail(`closing every intent left a node ${back.worst} px off: ${back.what}`);
   const codeBlock = (pl) => Object.keys(pl).filter((id) => id.startsWith('code_')).sort().join();
   if (codeBlock(placesClosed) !== codeBlock(await page.evaluate(readPlaces))) await fail('the code block changed after opening and closing');
@@ -525,7 +567,7 @@ try {
   // the menu near the right edge with the panel open: inside the window, above the panel, the first entry takes the click
   await page.keyboard.press('f');
   await settled(page);
-  await page.locator(`${node(TWO)} [data-node-title]`).click();
+  await titleClick(page, TWO);
   await page.locator(`[data-edit-panel="${TWO}"]`).waitFor({ timeout: 3000 });
   await page.waitForTimeout(500);
   const panelBox = await page.locator('[data-edit-panel]').boundingBox();
@@ -567,7 +609,7 @@ try {
   await p480.waitForFunction(() => document.querySelectorAll('[data-nest-toggle]').length >= 3, null, { timeout: 30000 });
   await closeLegend(p480);
   await settled(p480);
-  await p480.locator(node(TWO)).focus();
+  await focusNode(p480, TWO);
   await p480.keyboard.press('o');
   await waitOpen(p480, TWO, true);
   await settled(p480);
@@ -611,7 +653,7 @@ try {
   await closeLegend(footPage);
   await settled(footPage);
   const footShape = await graphShape(footSrv.url);
-  const footClosed = await footPage.evaluate(readPlaces);
+  const footClosed = await stablePlaces(footPage);
   for (const [id] of footCases) {
     await footPage.keyboard.press('f');
     await settled(footPage);
@@ -647,7 +689,9 @@ try {
   const longRow = foot.find((f) => f.id === LONG);
   if (longRow.titleLines < 2) await fail(`the long title did not wrap, ${longRow.titleLines} line`);
   // the chips are really drawn on those nodes
-  const chipCount = await footPage.evaluate(() => ({ verified: document.querySelectorAll('[data-check-status="verified"]').length, warned: document.querySelectorAll('[data-warnings]').length }));
+  const chipsNow = () => footPage.evaluate(() => ({ verified: document.querySelectorAll('[data-check-status="verified"]').length, warned: document.querySelectorAll('[data-warnings]').length }));
+  await waitUntil('the chips drawn', async () => { const c = await chipsNow(); return c.verified >= 4 && c.warned >= 4; }).catch(() => {});
+  const chipCount = await chipsNow();
   if (chipCount.verified < 4 || chipCount.warned < 4) await fail(`chips not drawn: ${JSON.stringify(chipCount)}`);
   if (wantFrames) {
     // up close: the 7 row node with the wrapped title, and an open count that says hide
@@ -668,7 +712,7 @@ try {
   }
   await footPage.keyboard.press('f');
   await settled(footPage);
-  const footBack = placesDiff(footClosed, await footPage.evaluate(readPlaces));
+  const footBack = await placesBackTo(footPage, footClosed);
   if (footBack.worst > BACK_PX) await fail(`closing the foot cases left a node ${footBack.worst} px off: ${footBack.what}`);
   await footPage.close();
   if (!(await stopServer(footSrv))) await fail('foot server did not stop');
@@ -690,11 +734,11 @@ try {
   await rp.keyboard.press('f');
   await settled(rp);
   await toggleClick(rp, ONE, false);
-  await rp.locator(node(TWO)).focus();
+  await focusNode(rp, TWO);
   await rp.keyboard.press('o');
   await waitOpen(rp, TWO, true);
   await settled(rp);
-  await rp.locator(`${node(TWO)} [data-node-title]`).click({ button: 'right' });
+  await titleClick(rp, TWO, { button: 'right' });
   await rp.locator('[data-menu-item="toggle-code"]').waitFor({ timeout: 3000 });
   const roEntry = await rp.locator('[data-menu-item="toggle-code"]').getAttribute('aria-disabled');
   await rp.locator('[data-menu-item="toggle-code"]').click();

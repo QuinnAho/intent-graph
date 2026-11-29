@@ -322,3 +322,54 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 - Two lanes side by side worked because their files were split before the start: the page lane was told which two page files belong to the extension lane, and the other way round.
 
 **Cost.** Lane 12 fix: sonnet at medium, 132k tokens in two parts, 23 minutes. The other agents of the night are in the entry before this one.
+
+### 2026-11-28, 4:00 AM  Lane 13: an intent opens and shows its code, on day-2
+
+**What happened.** The owner asked for a night of work: lane 13, then polish, research and UX passes.
+
+- An intent with code shows one count such as "2 code". A click, the key O or the menu opens it in place, and it lists the code it is bound to: the symbol and the file, in the spec file's order. Open, the count reads "hide 2 code".
+- A row is a way to the code. In the editor panel a click opens the file at the line. In a browser tab it selects the code node and brings it into view. A double-click or Enter on a code node opens the editor too.
+- An anchor whose code is gone says "code not found" on its row. A missing symbol says the file was linked instead.
+- The live server now lists each node's anchors in order, and code nodes carry a path from the root and a line. The absolute `file://` path that every code node carried is gone.
+- The right-click menu is drawn above the side panel, a fault on the Board since lane 7.
+- A first-time walk through the page and the editor panel ranked 18 confusing moments with 28 frames ([[2026-11-28 First Use Walk]]). A research pass measured the worst, a first view too small to read, and what fixes it ([[2026-11-28 Readable First View]]). Lane 17 takes those fixes.
+
+**Why it matters.** Until tonight the graph never led from an intent to its code. Now it does, and from there into the editor.
+
+**Evidence.** A verifier ran 21 held-back checks: 19 pass, and a second agent fixed the one real fault. The numbers are in [[nested-code]] under the orchestrator's check. Gate on the lane head `2ab81f7`: `PASS all (109.6s) - 4 steps, 624 tests`, `PASS e2e-nested (91.5s)`.
+
+**Not verified.** The gate on `2ab81f7` was not clean in one pass: `e2e-edit` crashed once and `e2e-drift-marks` failed 2 of 4 runs, both on a busy machine and both in code this lane did not touch. So the lane is on `day-2` and not on `main`. The fix round had no second verifier. The frames in the lane's folder were taken before the fix.
+
+**Not yet.** On this repo no declared intent is bound to code (the anchor format, ADR 0030, is still proposed), so only an accepted proposal has anything to open. Proposals themselves do not open. The code block lies below the first view.
+
+**Lessons.**
+
+- A held-back check on scope must name the lane's base commit. The verifier compared against an older commit and counted the orchestrator's own Board line as the builder's.
+- Three end-to-end scripts go red when two gates run at once. A gate that is only green on a quiet machine is not a gate for a night with several lanes.
+- The session's host program restarted once in the night. Both agents came back from their transcripts and lost nothing, because each had committed or written its files as it went.
+
+**Cost.** Lane 13 builder: opus at high, 308k tokens, 43 minutes. Verifier: sonnet at medium, 170k tokens, about 20 minutes. Fix: sonnet at medium, 140k tokens, 41 minutes, most of it spent on the flaky script. The walk: sonnet at medium, 139k tokens, 11 minutes. The research: sonnet at medium, 108k tokens, 4 minutes.
+
+
+### 2026-11-29, 4:00 AM  Steady checks, a harness not tied to one provider, step 1 built
+
+**What happened.** The owner asked to catch up, continue, and research how to turn the tool into an end-to-end harness that is not tied to one provider.
+
+- Steady checks is on `day-2` (merge `08eb8ec`, lane head `31518f0`). `e2e-edit`, `e2e-nested` and `e2e-drift-marks` wait on page state through a small helper, `tools/e2e-wait.mjs`, and each held 5 of 5 under a 7-core burner and 5 of 5 on a quiet machine. Nothing was loosened. The 400 ms single-click bound in `e2e-edit` is now timed on the page clock, from the press to the first frame with the panel.
+- Two research notes and an approaches note on a harness ([[2026-11-29 Harness - Approaches]]). The owner picked option B: two small seams, Claude stays the default. Recorded as [[0033-a-harness-not-tied-to-one-provider]].
+- Step 1, lane `model-port`, is built at `cc10db7`: the judge and the inference call one port, `claude -p` stays the default adapter with its argv unchanged, and a `fetch` adapter reaches any OpenAI-compatible endpoint. `node tools/drift.mjs --provider X --model Y --repeat N` compares judges on the seeded cases. An unknown cost prints "cost unknown", never `$0`. No dependency added.
+- A third research note on how others build a "how it works" layer and a single prompt box ([[2026-11-29 Layers and Prompt Box - Others]]), from the owner's thought of the same night. Call 13 on the [[Board]].
+
+**Why it matters.** The gate can now be trusted on a busy machine, which a night of parallel lanes needs. And the drift check, the one part we built that calls a model, no longer depends on one vendor.
+
+**Evidence.** Steady checks on its head: `PASS all (70.9s) - 4 steps, 624 tests`, `PASS e2e-nested (73.6s)`, `PASS e2e-drift-marks (24.2s)`, `PASS e2e-edit (72.6s)`. Model port: `PASS all (70s) - 4 steps, 656 tests`, its new test file 32 of 32 five runs in a row, all against a fake endpoint.
+
+**Not verified.** The model port has had no held-out verifier yet and no live call to another provider (the owner has not picked one). Its default model ids and its one price are starting points. Why `Enter` on a code row once failed to select its code is not proven: the script now waits for the focus first, and a one-frame flicker in the page is suspected.
+
+**Lessons.**
+
+- One agent's CPU burner turned another lane's gate red: `live-activity.test.ts` timed out at 5 s twice in the full suite and passed 22 of 22 alone. A load test needs the machine to itself, or the other gates wait.
+- The model port builder stalled with an hour of work uncommitted. It was asked to commit in whole steps and did not. The work was on disk, so the orchestrator could gate it, fix two lint lines and commit. A brief should ask for the first commit early, with a time in it.
+- The first steady checks agent stopped with one of three scripts done, and the second hit its time box with one more. Giving each agent one script would have fit the box.
+
+**Cost.** Steady checks: two sonnet agents at medium today, 138k and 111k tokens. The first one, on 2026-11-28, did not report. Model port builder: sonnet at medium, stalled, tokens not reported. Three research agents: sonnet at medium, 95k, 138k and 85k tokens, 6 to 8 minutes each.

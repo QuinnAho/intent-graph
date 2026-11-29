@@ -69,8 +69,10 @@ export function loadDeclared(root: string): { declared: Declared[]; nodes: Retur
     const kind = KIND_BY_DIR[n.file.replace(/\\/g, '/').split('/').slice(-2, -1)[0] ?? ''];
     if (kind) declared.push({ id: n.id, kind, title: n.title });
   }
-  // the parser repeats the file's full path in its message, so any path in it is scrubbed and the short name kept
-  const warnings = loaded.errors.map((e) => `${e.file.replace(/\\/g, '/').split('/').slice(-2).join('/')}: ${scrubPaths(e.message).replace(/^<path>:\s*/, '')}`);
+  // the parser repeats the file's full path in its message. cut that path and the root first, since scrubPaths
+  // only knows some roots (a /tmp path on linux slipped through), then scrub whatever is left
+  const cut = (msg: string, file: string): string => scrubPaths(msg.split(file).join('<path>').split(root).join('<path>'));
+  const warnings = loaded.errors.map((e) => `${e.file.replace(/\\/g, '/').split('/').slice(-2).join('/')}: ${cut(e.message, e.file).replace(/^<path>:\s*/, '')}`);
   return { declared, nodes: loaded.nodes, warnings };
 }
 
