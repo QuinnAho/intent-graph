@@ -116,6 +116,7 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - Proposals do not open to show the code they cite. Lane 15 is where that belongs.
 - In a browser tab a click on a code row selects the code node, and the side panel of the intent closes without a word.
 - The frames in the lane 13 folder were taken before its fix round. Frames of the merged state are still to take.
+- GitHub CI has failed on every push to `main` since April 2026 (checked 2026-11-29). Two tests pass on Windows only: `spec-writer.test.ts:101` expects the fixture to have CRLF line endings (git stores LF, a Windows checkout adds CR), and `infer.test.ts:447` finds a `/tmp/...` path in a spec warning because `scrubPaths()` in `packages/skill/src/infer/gather.ts` only knows drive letters and `/home`, `/Users`, `/root`. The `atlas migrate lint` job fails too: its log needs a sign-in to read. Likely cause: the migrations are Drizzle's, with no `atlas.sum`.
 - `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite while a CPU burner runs. It passes 22 of 22 alone. A load test needs the machine to itself.
 - `Enter` on a code row once failed to select its code. `e2e-nested` now waits for the focus first. A one-frame selection flicker in the page is suspected, not proven.
 
