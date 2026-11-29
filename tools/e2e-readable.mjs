@@ -36,6 +36,8 @@ const SHOW_LIMIT_MS = 6000;
 const STOP_LIMIT_MS = 10000;
 const PIN_MIN_PX = 12;
 const ACCEPT_LIMIT_MS = 2000;
+// one row of the bar, from the tuning file. two rows at most means the bar is no higher than two of these.
+const BAR_ROW_PX = Number(/barHeight:s*(d+)/.exec(readFileSync(join(root, 'packages', 'webview', 'src', 'app', 'glance-tuning.ts'), 'utf8'))?.[1]);
 // the minimap is behind a tuning switch, off by default (owner, 2026-11-29). the script reads the switch, so a switched-on build is still proven.
 const MINIMAP_ON = /minimapOn:\s*true/.test(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'));
 
@@ -189,11 +191,11 @@ async function acceptTimed(p, work, proposalId, title) {
   const file = join(work, 'spec', 'intents', `${slug(title)}.md`);
   return { ms, id, file, written: existsSync(file), ...after };
 }
-// runs in the page: how many lines the bar's items take, by their tops
+// runs in the page: how many lines the bar's children take, by their tops over every child, and its height
 function barRows() {
   const bar = document.querySelector('[data-state-bar]');
   const tops = new Set();
-  for (const el of bar.querySelectorAll('button, [data-bar-no-checks], [data-bar-no-drift], [data-bar-folder], [data-bar-read-only]')) {
+  for (const el of bar.querySelectorAll(':scope > *, :scope > * > *')) {
     const r = el.getBoundingClientRect();
     if (r.width > 0) tops.add(Math.round(r.top + r.height / 2));
   }
@@ -248,7 +250,9 @@ try {
   const seen = [];
   for (const [w, h] of sizes) {
     const p = await open(w, h);
-    // the legend of a first visit lies over the canvas at 1440 and 700, close it so the corner is what is measured
+    // the legend never opens by itself, so a first visit has none to close
+    if (await p.locator('[data-legend]').count()) await fail(`at ${w} the legend opened by itself`);
+    if ((await p.locator('[data-legend-words]').count()) !== 1) await fail(`at ${w} the ? has no words on a first visit`);
     if (await p.locator('[data-legend]').count()) {
       await p.locator('[data-legend-button]').click();
       await p.waitForTimeout(500);
@@ -289,7 +293,8 @@ try {
   {
     const p = await open(480, 800);
     const rows = await p.evaluate(barRows);
-    if (rows.rows > 2) await fail(`at 480 the bar takes ${rows.rows} lines: ${rows.text}`);
+    if (rows.rows > 2 || rows.height > 2 * BAR_ROW_PX) await fail(`at 480 the bar takes ${rows.rows} lines and is ${rows.height} px high, two rows are ${2 * BAR_ROW_PX}: ${rows.text}`);
+    if (!(await p.locator('[data-legend-button]').count()) || !(await p.locator('[data-legend-words]').textContent())) await fail('at 480 the bar lost the ? or its word');
     if (rows.sideways) await fail('at 480 the bar scrolls sideways');
     await frame(p, 'bar-480-repo', { clip: { x: 0, y: 0, width: 480, height: 140 } });
     await p.locator('[data-state-bar]').click({ position: { x: 2, y: 2 } });
@@ -374,8 +379,16 @@ try {
   };
   {
     const p = await ex(1440, 900);
+    if (await p.locator('[data-legend]').count()) await fail('the legend opened by itself on a first visit at 1440');
+    const words1440 = await p.locator('[data-legend-words]').textContent().catch(() => null);
+    if (words1440 !== 'what the marks mean') await fail(`at 1440 the "?" says ${JSON.stringify(words1440)}`);
+    // opened by hand, then F fits with its width left free
+    await p.locator('[data-legend-button]').click();
+    await p.locator('[data-legend]').waitFor({ timeout: 3000 });
+    await p.locator('.react-flow__pane').focus().catch(() => {});
+    await p.keyboard.press('f');
+    await p.waitForTimeout(500);
     const legend = await rectOf(p, '[data-legend]');
-    if (!legend) await fail('the legend did not open on a first visit at 1440');
     const under = await p.evaluate((l) => [...document.querySelectorAll('.react-flow__node')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > l.left && r.left < l.right && r.bottom > l.top && r.top < l.bottom; }).map((e) => e.getAttribute('data-id')), legend);
     if (under.length) await fail(`the legend covers ${under.join(', ')}`);
     await frame(p, 'example-legend-open');
@@ -384,12 +397,14 @@ try {
     await p.waitForTimeout(500);
     if ((await viewOf(p)) === v0) await fail('closing the legend did not fit again');
     await p.close();
-    console.log(`ok legend (${secs()}s) - the legend of a first visit covers no node, closing it fits again`);
+    console.log(`ok legend (${secs()}s) - opened by hand the legend covers no node after F, closing it fits again`);
   }
   {
     const p = await ex(480, 800);
     const words = await p.locator('[data-legend-words]').textContent().catch(() => null);
-    if (words !== 'what the marks mean') await fail(`at 480 the "?" says ${JSON.stringify(words)}`);
+    if (words !== 'marks') await fail(`at 480 the "?" says ${JSON.stringify(words)}`);
+    const title = await p.locator('[data-legend-button]').getAttribute('title');
+    if (!/what the marks and keys mean/.test(title ?? '')) await fail(`at 480 the ? has the title ${JSON.stringify(title)}`);
     await p.locator('[data-legend-button]').click();
     await p.locator('[data-legend]').waitFor({ timeout: 3000 });
     await p.locator('[data-legend-button]').click();
@@ -525,7 +540,8 @@ try {
   {
     const p = await ex(480, 800);
     const rows = await p.evaluate(barRows);
-    if (rows.rows > 2) await fail(`at 480 the example's bar takes ${rows.rows} lines`);
+    if (rows.rows > 2 || rows.height > 2 * BAR_ROW_PX) await fail(`at 480 the example's bar takes ${rows.rows} lines and is ${rows.height} px high, two rows are ${2 * BAR_ROW_PX}`);
+    if (!(await p.locator('[data-legend-button]').count()) || !(await p.locator('[data-legend-words]').textContent())) await fail('at 480 the example bar lost the ? or its word');
     await frame(p, 'bar-480-example', { clip: { x: 0, y: 0, width: 480, height: 140 } });
     const target = '.react-flow__node[data-id="intent-has-no-checks"]';
     await p.locator(target).click({ position: { x: 30, y: 20 } });

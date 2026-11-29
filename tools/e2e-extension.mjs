@@ -219,7 +219,7 @@ try {
   const nested = 'intent-adds-numbers';
   const toggle = page.locator(`.react-flow__node[data-id="${nested}"] [data-nest-toggle]`);
   await toggle.waitFor({ timeout: READY_LIMIT_MS });
-  // the legend opens on a first visit and lies over the canvas, close it first
+  // the legend never opens by itself now, close it if it is open
   if (await page.locator('[data-legend]').count()) {
     await page.locator('[data-legend-button]').click();
     await page.locator('[data-legend]').waitFor({ state: 'detached', timeout: OPEN_LIMIT_MS }).catch(() => {});
