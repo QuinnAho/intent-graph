@@ -5,7 +5,7 @@ updated: 2026-11-29
 
 Open work only. A finished lane moves to the [[Devlog]] in the same turn. Rules: [[How We Work]].
 
-`main` holds lanes 7 to 13, 16, the first half of 14, steady checks and the CI fix since 2026-11-29 (`1bb7d14`, GitHub CI green for the first time since April). New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
+`main` holds lanes 7 to 13, 16, the first half of 14, steady checks and the CI fix since 2026-11-29 (`1bb7d14`, GitHub CI green for the first time since April). `day-2` also holds harness step 1, the model port, verified on 2026-11-29 (see the [[Devlog]]), and waits for the owner's word to move `main`. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
 
 ## Lanes with a go
 
@@ -16,7 +16,6 @@ The owner on 2026-11-27, in the evening, paraphrased: this should be a tool for 
 | Lane | What | Status |
 |---|---|---|
 | 17 a first view you can read | A floor under the page's own fit so text stays 9 px or more, a minimap, plain words in the bar, bigger pin areas, a sheet in a narrow window. From the walk and the research of 2026-11-28. Held-back checks are written (`.runs/night-2/held-out/readable.md`, not in git) | in work since 2026-11-28, see [[readable]] |
-| harness step 1, the model port | The judge and the inference call one port. Claude stays the default, a `fetch` adapter reaches any OpenAI-compatible endpoint ([[0033-a-harness-not-tied-to-one-provider]]) | built and green at `cc10db7` on branch `model-port`, 656 tests. Not verified yet, see [[model-port]] (held-back checks in `.runs/day-3/held-out/model-port.md`) |
 | 18 steady boxes | Opening a fold or an intent moves only what it must. Keep every other box where it was and push apart what overlaps, from the research of 2026-11-28 | after 17, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
 | 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, comes after lane 17, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). The data holds the time of a lane's newest change only, so "since when" needs one more field |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 |
@@ -116,6 +115,7 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - Proposals do not open to show the code they cite. Lane 15 is where that belongs.
 - In a browser tab a click on a code row selects the code node, and the side panel of the intent closes without a word.
 - The frames in the lane 13 folder were taken before its fix round. Frames of the merged state are still to take.
-- `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite while a CPU burner runs. It passes 22 of 22 alone. A load test needs the machine to itself.
+- `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite on a busy machine. On 2026-11-29, with the CPU at 100 percent from programs outside the project, it failed 2 of 4 full runs. Its slowest case took 6.8 to 7.3 s. It passes 22 of 22 alone. It needs a wait on state or its own time budget.
+- A model provider that never answers costs the full timeout on every call: 120 s each, 873 s for the 7 seeded calls. A run could stop after a few timeouts in a row.
 - `Enter` on a code row once failed to select its code. `e2e-nested` now waits for the focus first. A one-frame selection flicker in the page is suspected, not proven.
 

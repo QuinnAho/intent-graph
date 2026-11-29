@@ -373,3 +373,24 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 - The first steady checks agent stopped with one of three scripts done, and the second hit its time box with one more. Giving each agent one script would have fit the box.
 
 **Cost.** Steady checks: two sonnet agents at medium today, 138k and 111k tokens. The first one, on 2026-11-28, did not report. Model port builder: sonnet at medium, stalled, tokens not reported. Three research agents: sonnet at medium, 95k, 138k and 85k tokens, 6 to 8 minutes each.
+
+### 2026-11-29, 10:35 AM  The model port, verified and on day-2
+
+**What happened.** The owner said continue, so the board's next step ran: verify the model port, then merge it.
+
+- A fresh verifier (sonnet, medium) ran 15 held-back checks against fake endpoints, with no paid call. 14 passed. The default argv for `claude` is byte for byte the base's, for the judge and the inference. The key appears nowhere in output or written files, even when the endpoint echoes it back. The call cap stops at 40 when cost is unknown. `--repeat 3` with one flipped case reports 26 of 27 and 1 flip.
+- The fail: a bad `--provider` still wrote `report.json` and `latest.json`. The cause was older than the lane, in `tools/drift.mjs`. It mattered because the live page reads `latest.json`, so a typo in a flag wiped the drift marks. Fixed in `63cd89f`: no report, nothing written, the way `tools/infer.mjs` already did. A free provider's line now says "free" in place of `$0.0000`.
+- `day-2` moved to the lane (`fd2bf5b`) and is pushed. `main` waits for the owner.
+
+**Why it matters.** The drift judge can now be compared across providers on the seeded cases with one flag, and the default Claude path is proven unchanged, live.
+
+**Evidence.** On `79fff45` (day-2 merged into the lane): `PASS all (144.5s) - 4 steps, 657 tests`. The port's test file 33 of 33, five runs in a row. `PASS e2e-drift-marks (40.6s)`, `PASS e2e-inferred (57.8s)`. Live with no flags: `PASS drift (75.5s) - caught 4 of 4 breaking, missed 0, wrongly flagged 0 of 5 harmless, 7 judged pairs, $0.0033`. Verifier report: `.runs/day-3/verifier/model-port.md` (not in git).
+
+**Not verified.** No real call to OpenAI, OpenRouter, Ollama or LM Studio. The default model ids and the one price in `providers.ts` are still starting points. The full end-to-end set did not run on this head, only the two scripts that read drift and inference reports.
+
+**Lessons.**
+
+- Two of four full gate runs today failed on `live-activity.test.ts` alone, at 5 s, with the CPU at 100 percent from programs outside the project. That test takes 6.8 to 7.3 s on a loaded machine against its limit. It passes 22 of 22 alone. It needs a wait on state or its own time budget before it blocks a real merge.
+- A spec file changed in a lane's worktree, saved from the editor panel with editing on. It broke one test in that lane's gate. The owner said revert it. A worktree used to try a build should be opened read-only unless editing is the point.
+
+**Cost.** Verifier: sonnet at medium, 135k tokens, 64 tool calls, 23 minutes. The live check: $0.0033.
