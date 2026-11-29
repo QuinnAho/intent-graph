@@ -95,9 +95,11 @@ describe('editSpecSource title', () => {
     const fixture = readFileSync(join(__dirname, '../../../tests/fixtures/live-workspace/spec/intents/adds-numbers.md'), 'utf8');
     const r = editSpecSource('a.md', fixture, { title: 'Sums two numbers' }, TODAY);
     if (!r.ok) throw new Error(r.reason);
+    // git stores the fixture with lf and a windows checkout adds cr, so the expected text takes the file's own line ending
+    const nl = fixture.includes('\r\n') ? '\r\n' : '\n';
     const want = fixture
-      .replace('title: Adding two numbers gives their sum\r\n', 'title: Sums two numbers\r\n')
-      .replace('---\r\n\r\n# Adding two numbers gives their sum\r\n', `updated: ${TODAY}\r\n---\r\n\r\n# Sums two numbers\r\n`);
+      .replace(`title: Adding two numbers gives their sum${nl}`, `title: Sums two numbers${nl}`)
+      .replace(`---${nl}${nl}# Adding two numbers gives their sum${nl}`, `updated: ${TODAY}${nl}---${nl}${nl}# Sums two numbers${nl}`);
     expect(want).not.toBe(fixture);
     expect(r.text).toBe(want);
     expect(readSpecForEdit('a.md', r.text).body).toBe('Linked to a test that passes, so the node shows verified.\n');
