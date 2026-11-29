@@ -1,7 +1,7 @@
 // lane 17: a first view you can read. the fit floor, the start corner and F twice.
 import { describe, expect, it } from 'vitest';
 
-import { nextFitKind, pageFit, type PageFitInput } from '../src/graph/fit-model.js';
+import { nextFitKind, pageFit, showsPartialHint, type PageFitInput } from '../src/graph/fit-model.js';
 import { minimapShown } from '../src/graph/overview-model.js';
 import { FIT_TUNING, OVERVIEW_TUNING } from '../src/graph/view-tuning.js';
 
@@ -209,5 +209,16 @@ describe('minimapShown', () => {
     const rule = { on: true, minWidthPx: 700 };
     expect(minimapShown(699, rule)).toBe(false);
     expect(minimapShown(700, rule)).toBe(true);
+  });
+});
+
+describe('showsPartialHint', () => {
+  it('shows for the readable start when it holds part, by the page or by F again', () => {
+    expect(showsPartialHint('readable', true)).toBe(true);
+    expect(showsPartialHint('readable', false)).toBe(false);
+  });
+  it('never shows after F fits everything', () => {
+    expect(showsPartialHint('all', true)).toBe(false);
+    expect(showsPartialHint('all', false)).toBe(false);
   });
 });

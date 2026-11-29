@@ -279,6 +279,7 @@ try {
     await p.waitForTimeout(400);
     const back = await p.evaluate(readView, specIds);
     if (Math.abs(back.zoom - v.zoom) > 1e-3 || Math.abs(back.left - v.left) > CORNER_TOL_PX || Math.abs(back.top - v.top) > CORNER_TOL_PX) await fail(`at ${w} F again went to zoom ${back.zoom.toFixed(3)} at ${back.left.toFixed(0)}, ${back.top.toFixed(0)}, not the start`);
+    if (partial && (!back.hint || !/F shows all/.test(back.hint))) await fail(`at ${w} F again went back to a view of part of the graph but the line did not show`);
     seen.push(`${w}: zoom ${v.zoom.toFixed(2)}, text ${v.textPx.toFixed(1)} px, ${partial ? `starts at ${v.left.toFixed(0)},${v.top.toFixed(0)}` : 'all in view'}, F zoom ${all.zoom.toFixed(2)}`);
     await p.close();
   }

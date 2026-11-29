@@ -44,7 +44,7 @@ import { minimapShown } from './overview-model.js';
 import { EDIT_TIMING, FIT_TUNING, KIND_COLORS, KIND_DEFAULT_COLOR, NEST_TUNING, OVERVIEW_TUNING, PANEL_TUNING, WIRE_EDIT_TUNING, WIRE_TUNING } from './view-tuning.js';
 import { GLANCE_TUNING } from '../app/glance-tuning.js';
 import { FOLD_BOX_KIND } from './fold-model.js';
-import { isFitKey, nextFitKind, pageFit, shouldRefit, type Size } from './fit-model.js';
+import { isFitKey, nextFitKind, pageFit, shouldRefit, showsPartialHint, type Size } from './fit-model.js';
 import { InferredFoldNode } from './nodes/FoldRow.js';
 
 import { CodeModuleNode } from './nodes/CodeModuleNode.js';
@@ -155,7 +155,7 @@ function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: bool
   const idsRef = useRef(props.fitIds);
   idsRef.current = props.fitIds;
   const fit = useCallback(
-    (kind: 'all' | 'readable', byPage: boolean): void => {
+    (kind: 'all' | 'readable'): void => {
       const s = rf;
       // ids that are folded away now are left out, the fit takes what is drawn
       const wanted = idsRef.current?.filter((id) => s.getNode(id) !== undefined && s.getNode(id)?.hidden !== true) ?? [];
@@ -178,14 +178,14 @@ function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: bool
       props.moved.current = false;
       lastAt.current = Date.now();
       last.current = canvas;
-      useUiStore.getState().setPartialHint(byPage && result.partial);
+      useUiStore.getState().setPartialHint(showsPartialHint(kind, result.partial));
     },
     [rf, props.moved],
   );
   // the first fit, before the first paint so the view never flashes at the default place
   useLayoutEffect(() => {
     if (!props.enabled || !ready || last.current !== null || width <= 0 || height <= 0) return;
-    fit('readable', true);
+    fit('readable');
   }, [props.enabled, ready, width, height, fit]);
   useEffect(() => {
     if (last.current === null) return undefined;
@@ -194,7 +194,7 @@ function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: bool
     const wait = Math.max(0, FIT_TUNING.refitMs - (Date.now() - lastAt.current));
     timer.current = window.setTimeout(() => {
       timer.current = null;
-      if (!props.moved.current) fit('readable', true);
+      if (!props.moved.current) fit('readable');
     }, wait);
     return undefined;
   }, [width, height, fit, props.moved]);
@@ -211,7 +211,7 @@ function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: bool
   useEffect(() => {
     const was = legendWas.current;
     legendWas.current = legendOpen;
-    if (was && !legendOpen && last.current !== null && !props.moved.current) fit('readable', true);
+    if (was && !legendOpen && last.current !== null && !props.moved.current) fit('readable');
   }, [legendOpen, fit, props.moved]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -220,7 +220,7 @@ function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: bool
       if (!isFitKey(e, typing)) return;
       e.preventDefault();
       const kind = nextFitKind(lastF.current, props.moved.current);
-      fit(kind, false);
+      fit(kind);
       lastF.current = kind;
     };
     window.addEventListener('keydown', onKey);

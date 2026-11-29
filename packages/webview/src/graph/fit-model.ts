@@ -85,3 +85,8 @@ export function isFitKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean;
   if (typing || e.ctrlKey === true || e.metaKey === true || e.altKey === true) return false;
   return e.key === 'f' || e.key === 'F';
 }
+
+/** the foot line shows when a fit left part of the graph out and was the readable start (by the page or by F again). F to fit all never shows it. */
+export function showsPartialHint(kind: 'all' | 'readable', partial: boolean): boolean {
+  return kind === 'readable' && partial;
+}
