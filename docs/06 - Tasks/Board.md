@@ -5,7 +5,7 @@ updated: 2026-11-29
 
 Open work only. A finished lane moves to the [[Devlog]] in the same turn. Rules: [[How We Work]].
 
-`main` and `day-2` are the same since 2026-11-29: lanes 7 to 13, 16, the first half of 14 and steady checks, after a full clean gate on `08eb8ec`. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
+`main` holds lanes 7 to 13, 16, the first half of 14, steady checks and the CI fix since 2026-11-29 (`1bb7d14`, GitHub CI green for the first time since April). New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
 
 ## Lanes with a go
 
@@ -116,7 +116,6 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - Proposals do not open to show the code they cite. Lane 15 is where that belongs.
 - In a browser tab a click on a code row selects the code node, and the side panel of the intent closes without a word.
 - The frames in the lane 13 folder were taken before its fix round. Frames of the merged state are still to take.
-- GitHub CI has failed on every push to `main` since April 2026 (checked 2026-11-29). Two tests pass on Windows only: `spec-writer.test.ts:101` expects the fixture to have CRLF line endings (git stores LF, a Windows checkout adds CR), and `infer.test.ts:447` finds a `/tmp/...` path in a spec warning because `scrubPaths()` in `packages/skill/src/infer/gather.ts` only knows drive letters and `/home`, `/Users`, `/root`. The `atlas migrate lint` job fails too: its log needs a sign-in to read. Likely cause: the migrations are Drizzle's, with no `atlas.sum`.
 - `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite while a CPU burner runs. It passes 22 of 22 alone. A load test needs the machine to itself.
 - `Enter` on a code row once failed to select its code. `e2e-nested` now waits for the focus first. A one-frame selection flicker in the page is suspected, not proven.
 
