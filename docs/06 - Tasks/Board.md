@@ -16,7 +16,7 @@ The owner on 2026-11-27, in the evening, paraphrased: this should be a tool for 
 | Lane | What | Status |
 |---|---|---|
 | 17 a first view you can read | A floor under the page's own fit so text stays 9 px or more, a minimap, plain words in the bar, bigger pin areas, a sheet in a narrow window. From the walk and the research of 2026-11-28. Held-back checks are written (`.runs/night-2/held-out/readable.md`, not in git) | in work since 2026-11-28, see [[readable]] |
-| steady checks | `e2e-drift-marks`, `e2e-edit` and `e2e-nested` go red on a busy machine. Make them hold with no assertion loosened | in work since 2026-11-28, branch `steady-checks` |
+| steady checks | `e2e-drift-marks`, `e2e-edit` and `e2e-nested` go red on a busy machine. Make them hold with no assertion loosened | branch `steady-checks`. The first agent stopped after the `e2e-drift-marks` fix (`aefb001`). A second one took the rest on 2026-11-29 |
 | 18 steady boxes | Opening a fold or an intent moves only what it must. Keep every other box where it was and push apart what overlaps, from the research of 2026-11-28 | after 17, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
 | 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, comes after lane 17, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). The data holds the time of a lane's newest change only, so "since when" needs one more field |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 |
@@ -68,6 +68,7 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 
 10. **Does a click on a node only select it?** From the walk: with editing on, one click opens the form with Save and Cancel, and a first-time user expected a click to select and nothing more. Blueprint shows editable details on select, which is what the page does now. Recommended: keep it, and make the form look like details, not like an edit in progress.
 11. **Delete in the right-click menu?** The walk missed it. A delete removes a spec file, so it waits for a yes. Recommended: yes, with undo, and only with editing on.
+12. **A harness not tied to one provider.** Three picks in [[2026-11-29 Harness - Approaches]]: the road (recommended: two small seams, Claude stays the default), the second provider to try, and whether IntentGraph starts agents itself or only shows them. A yes needs a new ADR over point 8 of ADR 0029.
 
 ## Next, not started (each needs a go)
 
