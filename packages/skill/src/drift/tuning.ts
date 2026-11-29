@@ -9,6 +9,10 @@ export const DRIFT_TUNING = {
   runBudgetUsd: 3,
   /** Kill a judge call that runs longer than this. */
   callTimeoutMs: 120_000,
+  /** Reply cap sent as max_tokens to an OpenAI-compatible provider. The Claude call does not use it. */
+  maxReplyTokens: 1_024,
+  /** When any call's cost is unknown the dollar budget cannot stop a run, so stop after this many calls. */
+  unknownCostCallCap: 40,
   /** Diff text shown to the judge per pair. Longer diffs are cut at a hunk or line and marked. */
   maxDiffChars: 12_000,
   /** Node text shown to the judge. */

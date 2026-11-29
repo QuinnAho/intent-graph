@@ -7,15 +7,23 @@ import { extname } from 'node:path';
 import type { DriftPairReport, DriftTargetState } from '@intentgraph/shared/schemas';
 
 import { dispatchGrammarForExtension } from '../parser/grammar-registry.js';
-import type { ClaudeCallResult } from './claude-cli.js';
 import { listCommits, readCommitChanges, resolveRev, show } from './git.js';
 import { budgetHunks, buildJudgePrompt, evidenceInDiff, parseJudgeReply } from './judge.js';
 import { findMissingTargets, linkChanges, type FileLink, type SpecNode } from './link.js';
+import { budgetReached, type CostSource, type ModelCallResult } from './port.js';
 import { DRIFT_TUNING } from './tuning.js';
 
 export type Tuning = { -readonly [K in keyof typeof DRIFT_TUNING]: (typeof DRIFT_TUNING)[K] extends number ? number : string };
 
-export type JudgeFn = (prompt: string, nodeId: string) => Promise<ClaudeCallResult>;
+export type JudgeFn = (prompt: string, nodeId: string) => Promise<ModelCallResult>;
+
+/** A report row plus what the model port knows. Only ever adds to the shared row shape. */
+export type PairRow = DriftPairReport & {
+  readonly provider: string | null;
+  readonly input_tokens: number | null;
+  readonly output_tokens: number | null;
+  readonly cost_source: CostSource | null;
+};
 
 export interface RunOptions {
   readonly root: string;
@@ -50,13 +58,17 @@ export interface RunTotals {
   missing_targets: number;
   cost_usd: number;
   judge_seconds: number;
+  /** Judge calls whose cost nobody reported or could estimate. cost_usd leaves them out. */
+  unknown_cost_calls: number;
+  /** Judge calls made, answered or not. */
+  model_calls: number;
 }
 
 export interface RunReport {
   readonly range: string;
   readonly root: string;
   readonly commits: CommitReport[];
-  readonly pairs: DriftPairReport[];
+  readonly pairs: PairRow[];
   readonly totals: RunTotals;
 }
 
@@ -73,8 +85,12 @@ interface RowBase {
 }
 
 // rows nobody judged still carry every field: an ADR-0022 confidence, a certainty and a plain reason
-function hashRow(b: RowBase): DriftPairReport {
+function hashRow(b: RowBase): PairRow {
   return {
+    provider: null,
+    input_tokens: null,
+    output_tokens: null,
+    cost_source: null,
     commit: b.commit,
     node_id: b.nodeId,
     targets: b.targets,
@@ -94,7 +110,7 @@ function hashRow(b: RowBase): DriftPairReport {
   };
 }
 
-function undecidedRow(b: RowBase, decidedBy: 'budget' | 'error', reason: string, action: string): DriftPairReport {
+function undecidedRow(b: RowBase, decidedBy: 'budget' | 'error', reason: string, action: string): PairRow {
   return {
     ...hashRow(b),
     decided_by: decidedBy,
@@ -123,11 +139,11 @@ export async function runDrift(opts: RunOptions): Promise<RunReport> {
   if (opts.last && anchored.size === 0) commits = [];
   if (opts.last) commits = commits.slice(-opts.last);
 
-  const totals: RunTotals = { pairs: 0, judged: 0, by_hash: 0, drift: 0, aligned: 0, unclear: 0, errors: 0, budget_skipped: 0, missing_targets: 0, cost_usd: 0, judge_seconds: 0 };
+  const totals: RunTotals = { pairs: 0, judged: 0, by_hash: 0, drift: 0, aligned: 0, unclear: 0, errors: 0, budget_skipped: 0, missing_targets: 0, cost_usd: 0, judge_seconds: 0, unknown_cost_calls: 0, model_calls: 0 };
   const commitReports: CommitReport[] = [];
-  const pairs: DriftPairReport[] = [];
+  const pairs: PairRow[] = [];
 
-  const record = (row: DriftPairReport): void => {
+  const record = (row: PairRow): void => {
     totals.pairs += 1;
     if (row.decided_by === 'judge') totals.judged += 1;
     if (row.decided_by === 'hash') totals.by_hash += 1;
@@ -136,7 +152,7 @@ export async function runDrift(opts: RunOptions): Promise<RunReport> {
     if (row.decided_by === 'missing') totals.missing_targets += 1;
     totals[row.verdict] += 1;
     pairs.push(row);
-    log(`  ${row.commit.slice(0, 7)} ${row.node_id}: ${row.verdict} by ${row.decided_by}${row.decided_by === 'judge' ? ` (${row.certainty}, $${row.cost_usd.toFixed(4)}, ${row.seconds}s)` : ''}${row.error ? ` - ${row.error}` : ''}${row.decided_by === 'missing' ? ` - ${row.evidence}` : ''}`);
+    log(`  ${row.commit.slice(0, 7)} ${row.node_id}: ${row.verdict} by ${row.decided_by}${row.decided_by === 'judge' ? ` (${row.certainty}, ${row.cost_source === 'unknown' ? 'cost unknown' : `$${row.cost_usd.toFixed(4)}`}, ${row.seconds}s)` : ''}${row.error ? ` - ${row.error}` : ''}${row.decided_by === 'missing' ? ` - ${row.evidence}` : ''}`);
   };
 
   for (const c of commits) {
@@ -162,7 +178,7 @@ export async function runDrift(opts: RunOptions): Promise<RunReport> {
         record(hashRow(base));
         continue;
       }
-      if (totals.cost_usd >= tuning.runBudgetUsd) {
+      if (budgetReached({ spentUsd: totals.cost_usd, calls: totals.model_calls, unknownCostCalls: totals.unknown_cost_calls }, tuning)) {
         record(undecidedRow(base, 'budget', 'run budget reached', 'run budget reached, judge this pair by hand'));
         continue;
       }
@@ -175,14 +191,18 @@ export async function runDrift(opts: RunOptions): Promise<RunReport> {
       });
       const r = await opts.judge(prompt, p.nodeId);
       calls += 1;
+      totals.model_calls += 1;
       totals.cost_usd += r.costUsd;
       totals.judge_seconds += r.seconds;
+      if (r.costSource === 'unknown') totals.unknown_cost_calls += 1;
+      const meta = { provider: r.provider, input_tokens: r.tokens.input, output_tokens: r.tokens.output, cost_source: r.costSource };
       const parsed = r.error ? { ok: false as const, error: r.error } : parseJudgeReply(r.reply, p.nodeId);
       if (!parsed.ok) {
-        record({ ...undecidedRow(base, 'error', parsed.error, 'judge failed, judge this pair by hand'), cost_usd: r.costUsd, seconds: r.seconds, judge_model: r.model });
+        record({ ...undecidedRow(base, 'error', parsed.error, 'judge failed, judge this pair by hand'), ...meta, cost_usd: r.costUsd, seconds: r.seconds, judge_model: r.model });
         continue;
       }
       record({
+        ...meta,
         commit: c.sha,
         node_id: p.nodeId,
         targets: p.targets,

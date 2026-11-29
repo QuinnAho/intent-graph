@@ -50,7 +50,7 @@ describe('runCases', { timeout: 60_000 }, () => {
     const calls: string[] = [];
     const judge: JudgeFn = async (prompt, nodeId) => {
       calls.push(prompt);
-      return { reply: { node_id: nodeId, verdict: 'drift', confidence: 'high', evidence: 'return [...xs].sort((a, b) => a - b);', suggested_action: 'flip it back' }, costUsd: 0, seconds: 0, model: 'fake', error: null };
+      return { reply: { node_id: nodeId, verdict: 'drift', confidence: 'high', evidence: 'return [...xs].sort((a, b) => a - b);', suggested_action: 'flip it back' }, costUsd: 0, seconds: 0, model: 'fake', error: null, provider: 'fake', tokens: { input: null, output: null }, costSource: 'free' };
     };
     const run = await runCases(root, judge);
     const by = Object.fromEntries(run.outcomes.map((o) => [o.name, o]));

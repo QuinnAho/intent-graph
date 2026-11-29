@@ -10,7 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DriftPairReportSchema } from '@intentgraph/shared/schemas';
 
 import { parseAnchor } from '../src/drift/anchors.js';
-import { judgeArgs, type ClaudeCallResult } from '../src/drift/claude-cli.js';
+import { judgeArgs } from '../src/drift/claude-cli.js';
+import type { ModelCallResult } from '../src/drift/port.js';
 import { findMissingTargets, linkChanges, type SpecNode } from '../src/drift/link.js';
 import { runDrift, type JudgeFn } from '../src/drift/run.js';
 import { loadSpecNodes } from '../src/drift/spec-nodes.js';
@@ -129,9 +130,9 @@ afterAll(() => {
 });
 
 function fakeJudge(calls: string[]): JudgeFn {
-  return async (prompt, nodeId): Promise<ClaudeCallResult> => {
+  return async (prompt, nodeId): Promise<ModelCallResult> => {
     calls.push(nodeId);
-    return { reply: { node_id: nodeId, verdict: 'drift', confidence: 'high', evidence: 'return a - b;', suggested_action: 'restore +' }, costUsd: 0, seconds: 0, model: 'fake', error: null };
+    return { reply: { node_id: nodeId, verdict: 'drift', confidence: 'high', evidence: 'return a - b;', suggested_action: 'restore +' }, costUsd: 0, seconds: 0, model: 'fake', error: null, provider: 'fake', tokens: { input: null, output: null }, costSource: 'free' };
   };
 }
 

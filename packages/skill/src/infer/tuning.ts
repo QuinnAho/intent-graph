@@ -9,6 +9,10 @@ export const INFER_TUNING = {
   runBudgetUsd: 0.25,
   /** Kill a call that runs longer than this. */
   callTimeoutMs: 120_000,
+  /** Reply cap sent as max_tokens to an OpenAI-compatible provider. The Claude call does not use it. */
+  maxReplyTokens: 2_048,
+  /** When any call's cost is unknown the dollar budget cannot stop a run, so stop after this many calls. */
+  unknownCostCallCap: 40,
   /** Everything sent for one folder, notes included. */
   maxPromptChars: 12_000,
   /** Leading comment kept per file. */

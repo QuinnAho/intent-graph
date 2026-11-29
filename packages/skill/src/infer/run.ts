@@ -6,13 +6,13 @@ import { createHash } from 'node:crypto';
 
 import type { InferProposal } from '@intentgraph/shared/schemas';
 
-import type { ClaudeCallResult } from '../drift/claude-cli.js';
+import { addTokens, budgetReached, mergeCostSource, type CostSource, type ModelCallResult } from '../drift/port.js';
 import { readFolder, type FolderInput } from './gather.js';
 import type { FolderPlan } from './folders.js';
 import { buildPrompt, checkAnchors, parseReply, nameBareAnchors, pinDeclaredId, PROMPT_SIGNATURE, type Declared } from './prompt.js';
 import { INFER_TUNING, type InferTuning } from './tuning.js';
 
-export type InferCall = (prompt: string, folder: string) => Promise<ClaudeCallResult>;
+export type InferCall = (prompt: string, folder: string) => Promise<ModelCallResult>;
 
 /** Cached replies, keyed by cacheKey. Only replies that parsed are stored. */
 export interface InferCache {
@@ -45,6 +45,11 @@ export interface FolderRow {
   readonly from_cache: boolean;
   readonly calls: number;
   readonly cost_usd: number;
+  /** Where cost_usd came from, null when no call was made. `unknown` means cost_usd is not a price. */
+  readonly cost_source: CostSource | null;
+  readonly provider: string | null;
+  readonly input_tokens: number | null;
+  readonly output_tokens: number | null;
   readonly seconds: number;
   readonly truncated: boolean;
   readonly error: string | null;
@@ -66,6 +71,8 @@ export interface InferReport {
     readonly dropped_proposals: number;
     readonly dropped_anchors: number;
     readonly cost_usd: number;
+    /** Calls whose cost nobody reported or could estimate. cost_usd leaves them out. */
+    readonly unknown_cost_calls: number;
   };
   readonly folders: FolderRow[];
   readonly proposals: ProposalRow[];
@@ -151,10 +158,11 @@ export async function runInfer(opts: RunInferOptions): Promise<InferReport> {
   const proposals: ProposalRow[] = [];
   let spent = 0;
   let calls = 0;
+  let unknownCalls = 0;
   let stopped: string | null = null;
 
   for (const plan of opts.plans) {
-    const base = { folder: plan.folder, files: plan.unclaimed.length, claimed_files: plan.claimed.length, from_cache: false, calls: 0, cost_usd: 0, seconds: 0, truncated: false, error: null, proposals: [] as string[], dropped_proposals: 0, dropped_anchors: 0 };
+    const base = { folder: plan.folder, files: plan.unclaimed.length, claimed_files: plan.claimed.length, from_cache: false, calls: 0, cost_usd: 0, cost_source: null as CostSource | null, provider: null as string | null, input_tokens: null as number | null, output_tokens: null as number | null, seconds: 0, truncated: false, error: null, proposals: [] as string[], dropped_proposals: 0, dropped_anchors: 0 };
     let input: FolderInput;
     try {
       input = opts.inputFor ? opts.inputFor(plan) : readFolder(opts.root, plan.folder, plan.unclaimed, tuning);
@@ -169,8 +177,8 @@ export async function runInfer(opts: RunInferOptions): Promise<InferReport> {
     let row = { ...base, from_cache: parsed !== undefined };
 
     if (parsed === undefined) {
-      if (spent >= tuning.runBudgetUsd) {
-        stopped ??= `budget cap of $${tuning.runBudgetUsd} reached after ${calls} calls ($${spent.toFixed(4)} spent)`;
+      if (budgetReached({ spentUsd: spent, calls, unknownCostCalls: unknownCalls }, tuning)) {
+        stopped ??= unknownCalls > 0 && spent < tuning.runBudgetUsd ? `call cap of ${tuning.unknownCostCallCap} reached after ${calls} calls, some with unknown cost` : `budget cap of $${tuning.runBudgetUsd} reached after ${calls} calls ($${spent.toFixed(4)} spent)`;
         folders.push({ ...base, status: 'budget' });
         log(`  budget  ${plan.folder}: not asked, cap reached`);
         continue;
@@ -181,17 +189,19 @@ export async function runInfer(opts: RunInferOptions): Promise<InferReport> {
       let res = await opts.call(built.text, plan.folder);
       calls += 1;
       spent += res.costUsd;
+      if (res.costSource === 'unknown') unknownCalls += 1;
       let seconds = res.seconds;
       let reply = res.error === null ? parseReply(res.reply, tuning.maxProposals) : null;
-      if (res.error === null && reply !== null && !reply.ok && spent < tuning.runBudgetUsd) {
+      if (res.error === null && reply !== null && !reply.ok && !budgetReached({ spentUsd: spent, calls, unknownCostCalls: unknownCalls }, tuning)) {
         const again = await opts.call(built.text, plan.folder);
         calls += 1;
         spent += again.costUsd;
+        if (again.costSource === 'unknown') unknownCalls += 1;
         seconds += again.seconds;
-        res = { ...again, costUsd: res.costUsd + again.costUsd };
+        res = { ...again, costUsd: res.costUsd + again.costUsd, tokens: addTokens(res.tokens, again.tokens), costSource: mergeCostSource(res.costSource, again.costSource) };
         reply = again.error === null ? parseReply(again.reply, tuning.maxProposals) : null;
       }
-      row = { ...base, calls: calls - callsBefore, cost_usd: res.costUsd, seconds, truncated: built.truncated };
+      row = { ...base, calls: calls - callsBefore, cost_usd: res.costUsd, cost_source: res.costSource, provider: res.provider, input_tokens: res.tokens.input, output_tokens: res.tokens.output, seconds, truncated: built.truncated };
       if (res.error !== null || reply === null) {
         const error = res.error ?? 'no reply';
         folders.push({ ...row, status: 'error', error });
@@ -235,6 +245,7 @@ export async function runInfer(opts: RunInferOptions): Promise<InferReport> {
       dropped_proposals: sum((f) => f.dropped_proposals),
       dropped_anchors: sum((f) => f.dropped_anchors),
       cost_usd: Math.round(spent * 1e6) / 1e6,
+      unknown_cost_calls: unknownCalls,
     },
     folders,
     proposals,
