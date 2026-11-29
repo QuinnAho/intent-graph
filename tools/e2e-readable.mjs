@@ -552,15 +552,18 @@ try {
       const pr = panel.getBoundingClientRect();
       const c = document.querySelector('.react-flow').getBoundingClientRect();
       const n = document.querySelector(sel)?.getBoundingClientRect();
-      return { sheet: panel.getAttribute('data-sheet'), top: pr.top, bottom: pr.bottom, left: pr.left, right: pr.right, height: pr.height, cTop: c.top, cBottom: c.bottom, cHeight: c.height, node: n ? { top: n.top, bottom: n.bottom, left: n.left, right: n.right } : null, win: innerWidth };
+      const save = panel.querySelector('[data-edit-save]')?.getBoundingClientRect();
+      return { sheet: panel.getAttribute('data-sheet'), top: pr.top, bottom: pr.bottom, left: pr.left, right: pr.right, height: pr.height, cTop: c.top, cBottom: c.bottom, cHeight: c.height, node: n ? { top: n.top, bottom: n.bottom, left: n.left, right: n.right } : null, win: innerWidth, saveBottom: save ? save.bottom : null, scrolled: panel.scrollTop };
     }, target);
+    // the save row is reachable without scrolling the sheet
+    if (sheet.saveBottom === null || sheet.saveBottom > sheet.bottom || sheet.scrolled !== 0) await fail(`at 480 the sheet's Save is cut off: save bottom ${sheet.saveBottom}, sheet bottom ${Math.round(sheet.bottom)}, scrolled ${sheet.scrolled}`);
     if (sheet.sheet !== 'true') await fail('at 480 the panel is not a sheet');
     if (sheet.height > sheet.cHeight / 2 + 1) await fail(`the sheet is ${Math.round(sheet.height)} px of a ${Math.round(sheet.cHeight)} px canvas, more than half`);
     if (sheet.bottom > sheet.cBottom + 1 || sheet.left < 0 || sheet.right > sheet.win) await fail(`the sheet is not at the foot: ${JSON.stringify(sheet)}`);
     if (!sheet.node || sheet.node.bottom > sheet.top || sheet.node.top < sheet.cTop) await fail(`the selected node is not above the sheet: ${JSON.stringify(sheet)}`);
     await frame(p, 'sheet-480');
     await p.close();
-    console.log(`ok sheet (${secs()}s) - at 480 the panel is a sheet of ${Math.round(sheet.height)} px under a ${Math.round(sheet.cHeight)} px canvas, the selected node sits above it, the bar takes ${rows.rows} lines`);
+    console.log(`ok sheet (${secs()}s) - at 480 the panel is a sheet of ${Math.round(sheet.height)} px under a ${Math.round(sheet.cHeight)} px canvas, the selected node sits above it, Save shows ${Math.round(sheet.bottom - sheet.saveBottom)} px above its foot, the bar takes ${rows.rows} lines`);
   }
   if (!(await stopServer(srv))) await fail('example server did not stop');
   {

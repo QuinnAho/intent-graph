@@ -77,7 +77,9 @@ const FIELD: CSSProperties = {
   boxSizing: 'border-box',
   width: '100%',
 };
-const BODY_FIELD: CSSProperties = { ...FIELD, minHeight: '180px', resize: 'vertical', fontFamily: 'var(--ig-font-mono, monospace)', fontSize: '12px', lineHeight: 1.45 };
+const BODY_FIELD: CSSProperties = { ...FIELD, minHeight: `${PANEL_TUNING.bodyMinPx}px`, resize: 'vertical', fontFamily: 'var(--ig-font-mono, monospace)', fontSize: '12px', lineHeight: 1.45 };
+// in the sheet the body starts shorter, so title, body and the Save row fit in half the canvas
+const SHEET_BODY_FIELD: CSSProperties = { ...BODY_FIELD, minHeight: `${PANEL_TUNING.sheetBodyMinPx}px` };
 const READ_TEXT: CSSProperties = { fontWeight: 400, letterSpacing: 'normal', textTransform: 'none', color: 'var(--ig-text)', lineHeight: 1.45, overflowWrap: 'anywhere', userSelect: 'text' };
 const ROW: CSSProperties = { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' };
 const BUTTON: CSSProperties = {
@@ -295,7 +297,7 @@ function NodeEditor(props: { node: Node }): JSX.Element {
             </label>
             <label style={LABEL}>
               Body
-              <textarea data-edit-body="" style={BODY_FIELD} value={draft.body} spellCheck onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+              <textarea data-edit-body="" style={panelStyle === SHEET ? SHEET_BODY_FIELD : BODY_FIELD} value={draft.body} spellCheck onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
             </label>
             <div style={ROW}>
               <button type="submit" style={{ ...PRIMARY, opacity: dirty && !busy ? 1 : 0.5 }} aria-disabled={!dirty || busy} data-edit-save="">

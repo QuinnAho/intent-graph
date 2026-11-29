@@ -185,6 +185,9 @@ export const PANEL_TUNING = {
   // lane 17: under this window width the panel is a sheet at the foot, at most this share of the canvas height
   sheetBelowPx: 600,
   sheetShare: 0.5,
+  // the body field's starting height: in the side panel, and in the sheet, where 180 px pushed Save out of the half height
+  bodyMinPx: 180,
+  sheetBodyMinPx: 96,
 } as const;
 
 // matching the second click of a double-click to the title the first one hit
