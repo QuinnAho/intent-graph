@@ -17,7 +17,7 @@ import { acceptProposal, dismissProposal } from './inferred-actions.js';
 import { INFERRED_MENU_KIND, inferredKey, inferredOf } from './inferred-model.js';
 import { MENU_TUNING } from './direct-edit-tuning.js';
 import { EditPanel } from './EditPanel.js';
-import { Legend, useLegendFirstVisit } from './Legend.js';
+import { Legend } from './Legend.js';
 import { StateBar } from './StateBar.js';
 import { Notice } from './Notice.js';
 import { deleteWire, undoLast } from './wire-edit-actions.js';
@@ -273,7 +273,8 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     useUiStore.getState().setEditConfig(readEditConfig(window.__INTENTGRAPH_LIVE__));
-  }, []);
+    useUiStore.getState().setLive(live !== null);
+  }, [live]);
 
   // a node the page just created is selected once a live update brings it, so its panel opens
   useEffect(() => {
@@ -287,7 +288,6 @@ export function App(): JSX.Element {
   useLiveUpdates(live);
   useDirectEditKeys();
   useWireEditKeys();
-  useLegendFirstVisit();
   const handleNodesChange = useCallback(onSelectionChange, []);
 
   if (status === 'error' && errorMessage) {

@@ -257,7 +257,8 @@ try {
     const p1 = await open(w1.url, 1280, 800);
     await p1.waitForFunction(() => document.querySelector('[data-check-status="verified"]'), null, { timeout: CHECK_LIMIT_MS });
     await p1.waitForTimeout(1500);
-    await p1.locator('[data-legend]').waitFor({ timeout: 3000 });
+    if (await p1.locator('[data-legend]').count()) await fail('the legend opened by itself on a first visit at 1280');
+    if ((await p1.locator('[data-legend-words]').count()) !== 1) await fail('the "?" has no words on a first visit at 1280');
     await shot(p1, 'a-fixture-first-visit.jpg');
     await closeLegendIfOpen(p1);
     await p1.waitForTimeout(400);
@@ -341,14 +342,16 @@ try {
   await unfoldAll(page);
   await page.waitForFunction(() => document.querySelectorAll('[data-inferred]').length === 2, null, { timeout: 30000 });
 
-  // 1 the legend opens by itself on the first visit
-  const legendFirst = await page.locator('[data-legend]').waitFor({ timeout: 3000 }).then(() => true, () => false);
-  if (!legendFirst) await fail('the legend did not open on the first visit');
+  // 1 the legend stays closed on the first visit and the "?" says what it is
+  if (await page.locator('[data-legend]').count()) await fail('the legend opened by itself on the first visit');
+  if ((await page.locator('[data-legend-words]').count()) !== 1) await fail('the "?" has no words on the first visit');
   // the checks run once at start, wait for them so the numbers are settled
   await page.waitForFunction(() => document.querySelector('.react-flow__node[data-id="intent-adds-numbers"] [data-check-status="verified"]'), null, { timeout: CHECK_LIMIT_MS });
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(runDir, '01-first-view.jpg'), ...FRAME });
-  // the legend draws the real marks
+  // the legend draws the real marks, opened with the "?"
+  await page.locator('[data-legend-button]').click();
+  await page.locator('[data-legend]').waitFor({ timeout: 3000 });
   const legendMarks = await page.evaluate(() => ({
     checks: [...document.querySelectorAll('[data-legend] [data-check-status]')].map((e) => e.getAttribute('data-check-status')),
     drift: [...document.querySelectorAll('[data-legend] [data-drift]')].map((e) => e.getAttribute('data-drift')),
@@ -374,7 +377,7 @@ try {
   await page.screenshot({ path: join(runDir, '02-legend-open.jpg'), ...FRAME });
   await page.locator('[data-legend] button[aria-label="Close legend"]').click();
   await page.locator('[data-legend]').waitFor({ state: 'detached', timeout: 3000 });
-  console.log(`ok legend (${secs()}s) - opened on the first visit, real marks and ${legendMarks.keys.length} keys, Esc closed it with focus back on "?", closed after a reload`);
+  console.log(`ok legend (${secs()}s) - closed on the first visit, opened with the ? with real marks and ${legendMarks.keys.length} keys, Esc closed it with focus back on "?", closed after a reload`);
 
   await page.evaluate(() => { window.__e2eMarker = 'same-page'; });
   const loadsStart = loads;

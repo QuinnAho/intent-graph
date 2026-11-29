@@ -185,7 +185,7 @@ const frame = async (p, name, opts = {}) => {
   await p.screenshot({ path: join(runDir, `${name}.jpg`), type: 'jpeg', quality: 85, ...opts });
   if (wantFrames) await p.screenshot({ path: join(framesDir, `${name}.jpg`), type: 'jpeg', quality: 85, ...opts });
 };
-// the legend opens on a first visit in a wide window and lies over the canvas, so it changes nothing.
+// the legend never opens by itself now. it lies over the canvas when open, so it changes nothing.
 // close it first anyway, so a step measures only what it does.
 const closeLegend = async (p) => {
   if (await p.locator('[data-legend]').count()) {
@@ -433,7 +433,10 @@ try {
   watch(pl, 'legend-fold');
   await pl.goto(srv.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await pl.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 30000 });
-  await pl.locator('[data-legend]').waitFor({ timeout: 3000 }).catch(() => fail('the legend did not open on a first visit at 1440'));
+  if (await pl.locator('[data-legend]').count()) await fail('the legend opened by itself on a first visit at 1440');
+  if ((await pl.locator('[data-legend-words]').count()) !== 1) await fail('the "?" has no words on a first visit at 1440');
+  await pl.locator('[data-legend-button]').click();
+  await pl.locator('[data-legend]').waitFor({ timeout: 3000 }).catch(() => fail('the legend did not open from the ? at 1440'));
   await pl.waitForTimeout(800);
   const canvasBefore = await pl.evaluate(() => { const r = document.querySelector('.react-flow').getBoundingClientRect(); return [r.width, r.height]; });
   const lh0 = await headerAt(pl, CONCEPT);
@@ -452,7 +455,7 @@ try {
   console.log(`ok legend over canvas (${secs()}s) - legend open, a click on a fold row moved the header ${Math.round(lmoved)} px, a click on the canvas left it open, canvas stays ${canvasAfter.map(Math.round).join('x')}`);
   await pl.close();
 
-  // narrow windows: no legend by itself under 700, one at 1280, and the legend opened from "?" fits
+  // narrow windows: no legend by itself at any width, the ? with its words, and the legend opened from "?" fits
   const firstVisit = async (w) => {
     const p = await browser.newPage({ viewport: { width: w, height: 800 } });
     watch(p, `first-${w}`);
@@ -464,7 +467,8 @@ try {
   const p480 = await firstVisit(480);
   if ((await p480.locator('[data-legend]').count()) !== 0) await fail('the legend opened by itself at 480');
   const p1280 = await firstVisit(1280);
-  if ((await p1280.locator('[data-legend]').count()) !== 1) await fail('the legend did not open by itself at 1280');
+  if ((await p1280.locator('[data-legend]').count()) !== 0) await fail('the legend opened by itself at 1280');
+  if ((await p1280.locator('[data-legend-words]').count()) !== 1) await fail('the "?" has no words at 1280');
   await p1280.close();
   const legendFit = () => {
     const l = document.querySelector('[data-legend]');
@@ -502,7 +506,7 @@ try {
     if (wantFrames) await p.screenshot({ path: join(framesDir, `legend-${w}.jpg`), type: 'jpeg', quality: 85 });
     await p.close();
   }
-  console.log(`ok narrow legend (${secs()}s) - no legend by itself at 480, open at 1280, opened from "?" at 480 and 280 it stays inside the window, scrolls, no row narrower than its longest word`);
+  console.log(`ok narrow legend (${secs()}s) - no legend by itself at 480 or 1280, opened from "?" at 480 and 280 it stays inside the window, scrolls, no row narrower than its longest word`);
 
   // ?focus selects the node, a declared one and a folded proposal
   for (const id of ['intent-adds-numbers', 'inferred:inf-c07']) {
@@ -551,6 +555,12 @@ try {
     await rp.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
     await rp.waitForFunction(() => document.querySelector('[data-drift]'), null, { timeout: 15000 }).catch(() => {});
     await rp.waitForTimeout(800);
+    // the legend no longer opens by itself. these repo checks ran with it open (it lies over the canvas and F leaves its width free), so open it with the ? to keep that geometry
+    await rp.locator('[data-legend-button]').click();
+    await rp.locator('[data-legend]').waitFor({ timeout: 3000 });
+    // lane 17: the first view starts readable and may hold part of the graph, F shows all of it
+    await rp.keyboard.press('f');
+    await rp.waitForTimeout(500);
     const rf = await rp.evaluate(readFold);
     const rfit = await rp.evaluate(readFit);
     const drawn = await rp.evaluate(() => [...document.querySelectorAll('.react-flow__node')].map((e) => e.getAttribute('data-id')));
@@ -600,6 +610,9 @@ try {
     await r480.goto(rsrv.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await r480.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
     await r480.waitForTimeout(800);
+    // lane 17: F shows all of the graph, as the first view did before
+    await r480.keyboard.press('f');
+    await r480.waitForTimeout(500);
     const fit480r = await r480.evaluate(readFit);
     if (wantFrames) await r480.screenshot({ path: join(framesDir, 'repo-480.jpg'), type: 'jpeg', quality: 85 });
     // new in lane 12 and only held before because the legend shrank the canvas: the first fit shows the declared nodes, code files may lie outside at 480

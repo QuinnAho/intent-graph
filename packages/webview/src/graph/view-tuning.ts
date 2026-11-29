@@ -49,6 +49,30 @@ export const FIT_TUNING = {
   refitPx: 8,
   // at most one fit again in this time, ms
   refitMs: 150,
+  // lane 17: a fit the page does by itself never goes below this, so a 13 px title stays 9.1 px or more
+  readableZoom: 0.7,
+  // when the graph does not fit at that zoom, the top left of the block sits this far in from the canvas corner, px
+  startInsetPx: 24,
+} as const;
+
+// proposals (lane 17): a planned one is fainter, its text still 4.5 to 1 against its box
+export const PROPOSAL_TUNING = {
+  plannedOpacity: 0.75,
+  // the words under the title are drawn this much fainter again
+  wordOpacity: 0.85,
+  minContrast: 4.5,
+} as const;
+
+// the minimap and the line that says the view holds part of the graph (lane 17)
+export const OVERVIEW_TUNING = {
+  // the minimap is off until the code block has its own layout (owner, 2026-11-29). its code stays.
+  minimapOn: false,
+  // no minimap in a window narrower than this, px
+  minimapMinPx: 700,
+  minimapWidth: 180,
+  minimapHeight: 120,
+  // gap between the minimap and the canvas edges, px
+  minimapMargin: 12,
 } as const;
 
 // wires and pins, blueprint style (adr 0031). see docs/03 - Research/2026-11-27 Blueprint Style Graph.md
@@ -104,6 +128,20 @@ export const HEADER_COLORS: Readonly<Record<string, string>> = {
   task: 'rgba(219, 97, 162, 0.14)',
 };
 
+// a kind's colour where it is drawn as a plain box, the minimap (lane 17). concepts hold the others, so they are faint
+export const KIND_COLORS: Readonly<Record<string, string>> = {
+  intent: '#78a9ff',
+  constraint: '#d29922',
+  decision: '#a371f7',
+  rationale: '#3fb950',
+  concept: 'rgba(57, 197, 207, 0.22)',
+  code_module: '#8b949e',
+  code_symbol: '#6e7681',
+  counterexample: '#f85149',
+  task: '#db61a2',
+};
+export const KIND_DEFAULT_COLOR = '#8b949e';
+
 // elk options for every layout pass. right means left to right.
 export const LAYOUT_TUNING = {
   direction: 'RIGHT',
@@ -144,6 +182,12 @@ export const PANEL_TUNING = {
   settleMs: 250,
   // a new selection waits this long before the panel opens, so a double-click lands on the node twice, ms
   doubleClickMs: 250,
+  // lane 17: under this window width the panel is a sheet at the foot, at most this share of the canvas height
+  sheetBelowPx: 600,
+  sheetShare: 0.5,
+  // the body field's starting height: in the side panel, and in the sheet, where 180 px pushed Save out of the half height
+  bodyMinPx: 180,
+  sheetBodyMinPx: 96,
 } as const;
 
 // matching the second click of a double-click to the title the first one hit
