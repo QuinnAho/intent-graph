@@ -129,6 +129,15 @@ Looked at before the start, the builder adds what it finds:
 - Merged `nested-code` at 2ab81f7 (the open intent's height) into the lane. After it `e2e-nested` failed twice and passed once: once "Enter on a row did not select its code", once a click on a title selected the code node `add` and the view went to the code block. Not looked into.
 - Outside the list: `packages/webview/src/transport/graph-json-loader.ts`, to read the folder's name from `/graph.json` and hand it to the store.
 
+- Fix round, 2026-11-29 (owner calls from the verifier's findings). Minimap: `OVERVIEW_TUNING.minimapOn` is false, the rule is `minimapShown()` in `W/graph/overview-model.ts`. Off, `Overview` draws nothing and the legend has no minimap row. Its code stays. `e2e-readable` reads the switch and asserts no minimap at 1440 and 700 while it is off.
+- Legend: it never opens by itself, `useLegendFirstVisit` and `legendSeenKey` are gone. The "?" carries `legendWords()` at every width until opened once ("what the marks mean", "marks" under `compactBarPx`, the full words stay in its title). A fit with the legend open still leaves its width free, closing it fits again when the view was not moved.
+- Bar at 480 was 3 rows on the example with fresh storage, the "?" with its words wrapped. With the one short word it is 2 rows. `barRows()` in `e2e-readable` now takes every child and also checks the height against two rows (`barHeight` from the tuning).
+- F again to the readable start shows the foot line again: `showsPartialHint(kind, partial)` in `fit-model.ts`. F to fit all never shows it.
+- Older scripts, every changed line: e2e-glance: the first visit at 1280 asserts the legend stays closed and the "?" has its words (was: waitFor legend); the first-view check at 1 asserts the same (was: legend opened by itself); the marks, Esc and focus checks open it with the "?" first; the ok line says closed on the first visit. e2e-fold: the 1440 first visit asserts closed plus words, then the "?" opens it for "legend over canvas", same assertions and limits; 1280 asserts closed plus words (was: opened by itself); the repo block opens the legend with the "?" before its F, because without it F fills the full width, the zoom is bigger and the fold row fell outside the view (2 of 4 runs failed at the second click); two comments and one ok line reworded. e2e-extension: one comment only.
+- e2e-nested "click to settled" medians (ms, 3 runs each). Before, on dc32ef9: 1357, 1468, 1436. After, minimap off: 1356, 1243, and a third run failed the 1500 limit at 1545. So the minimap was not the cause, the repo block sits at about 1300 to 1500 on this machine on this lane and fails now and then. Left as is, it needs its own look.
+
 ## Results
+
+Fix round (2026-11-29): `node tools/verify.mjs all` PASS all, 688 tests. `e2e-readable` 5 of 5 in a row (a sixth with --frames). e2e-glance, e2e-extension PASS. e2e-fold PASS 3 of 3 after its repo fix. e2e-nested PASS 2 of 3, the third at 1545 ms against 1500. Frames in `.runs/frames-lane17/`.
 
 ## Orchestrator's check
