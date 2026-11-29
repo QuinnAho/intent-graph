@@ -24,7 +24,7 @@ const sameBox = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y && a.width ==
 export async function drawnBox(page, sel, label = sel, ms = 10000) {
   let last = null;
   return waitUntil(`${label} drawn and still`, async () => {
-    const b = await page.locator(sel).first().boundingBox().catch(() => null);
+    const b = await page.locator(sel).first().boundingBox({ timeout: 500 }).catch(() => null);
     const still = sameBox(b, last);
     last = b;
     return still ? b : null;
@@ -37,7 +37,7 @@ export async function boxBackAt(page, sel, want, tol, label = sel, ms = 10000) {
   const t = Date.now();
   try {
     return await waitUntil(`${label} back within ${tol} px`, async () => {
-      last = await page.locator(sel).first().boundingBox().catch(() => null);
+      last = await page.locator(sel).first().boundingBox({ timeout: 500 }).catch(() => null);
       return last && Math.abs(last.x - want.x) <= tol && Math.abs(last.y - want.y) <= tol ? last : null;
     }, { ms, every: 60 });
   } catch {
