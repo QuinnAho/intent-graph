@@ -1,8 +1,8 @@
----
+﻿---
 lane: model-port
 branch: model-port
 worktree: .wt/model-port
-status: ready
+status: merged into day-2 on 2026-11-29
 go: owner, 2026-11-29 (option B of the harness note)
 ---
 # Harness step 1: a model port
@@ -93,4 +93,18 @@ New files, all under `packages/skill/src/drift/`: `port.ts` (types and pure cost
 
 ## Results
 
+- Built at `cc10db7`. The builder stalled near the end, and the orchestrator finished and committed it: `PASS all`, 656 tests, `model-port.test.ts` 5 of 5.
+- A fresh verifier (sonnet, medium) ran 15 held-back checks against fakes, with no paid call: 14 pass. The default argv for `claude` is byte for byte the base's, for the judge and the inference. The key appears nowhere in output or files, also when the endpoint echoes it back. Unknown cost never prints as `$0`. `--repeat 3` with one flipped case reports 26 of 27 and 1 flip. The call cap stops at 40 with unknown cost. The same summary line from PowerShell and Git Bash.
+- The one fail: a bad `--provider`, or a provider whose key is not set, still wrote `report.json` and `latest.json`. That came from `tools/drift.mjs`, the same on the base. It mattered beyond the check: the live page reads `latest.json`, so a typo in a flag wiped its drift marks.
+- Fix round (`63cd89f`): `tools/drift.mjs` writes nothing when there is no report, the way `tools/infer.mjs` already did. Both bad cases now exit 1 with a clear line and write 0 files. A free provider's line says "free" in place of `$0.0000`. One new test.
+- Live, the default with no flags (`node tools/drift.mjs`): `PASS drift`, caught 4 of 4 breaking, 0 of 5 harmless flagged, 7 judged pairs, $0.0033.
+- Merged `day-2` into the lane (`79fff45`): `PASS all`, 657 tests.
+
+Left open:
+
+- A provider that never answers costs the full timeout on every call: 120 s each, 873 s for the 7 seeded calls. A run could stop after a few timeouts in a row.
+- The default model ids and the one price in `providers.ts` are still unchecked against a real endpoint. That waits for the owner's pick of a second provider.
+
 ## Orchestrator's check
+
+Outside the builder's file list: `tools/drift.mjs` (the write guard) and `tools/infer.mjs` (usage comment only), both in the fix round.
