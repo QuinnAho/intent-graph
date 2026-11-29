@@ -555,6 +555,9 @@ try {
     await rp.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
     await rp.waitForFunction(() => document.querySelector('[data-drift]'), null, { timeout: 15000 }).catch(() => {});
     await rp.waitForTimeout(800);
+    // the legend no longer opens by itself. these repo checks ran with it open (it lies over the canvas and F leaves its width free), so open it with the ? to keep that geometry
+    await rp.locator('[data-legend-button]').click();
+    await rp.locator('[data-legend]').waitFor({ timeout: 3000 });
     // lane 17: the first view starts readable and may hold part of the graph, F shows all of it
     await rp.keyboard.press('f');
     await rp.waitForTimeout(500);
