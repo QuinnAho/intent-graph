@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // inferred intent: a cheap model reads source folders no declared intent claims and proposes what each is for.
-// usage: node tools/infer.mjs [--root <dir>] [--paths <folder>,<folder>] [--dry-run] [--budget <usd>]
+// usage: node tools/infer.mjs [--root <dir>] [--paths <folder>,<folder>] [--dry-run] [--budget <usd>] [--provider <name>] [--model <id>] [--base-url <url>]
 // prints one line per folder, then PASS|FAIL infer (time) - note. exit 0 only on pass.
 // report: <root>/.runs/infer/<timestamp>/report.json and <root>/.runs/infer/latest.json. never writes to /spec.
 import { mkdirSync, writeFileSync } from 'node:fs';

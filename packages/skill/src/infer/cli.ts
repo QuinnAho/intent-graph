@@ -176,7 +176,7 @@ export async function inferMain(
   const report = await runInfer({ root: a.root, plans, declared: spec.declared, call: callOverride ?? realCall(tuning, provider), cache, tuning, log });
   cache.save();
   const t = report.totals;
-  const note = `${t.proposals} proposals from ${t.folders} folders, ${t.calls} calls, ${t.cached} cached, ${t.errors} errors, ${t.dropped_anchors} anchors dropped, ${t.dropped_proposals} proposals dropped, ${costText(t.cost_usd, t.unknown_cost_calls)}${report.incomplete ? `, INCOMPLETE: ${report.stopped}` : ''}`;
+  const note = `${t.proposals} proposals from ${t.folders} folders, ${t.calls} calls, ${t.cached} cached, ${t.errors} errors, ${t.dropped_anchors} anchors dropped, ${t.dropped_proposals} proposals dropped, ${costText(t.cost_usd, t.unknown_cost_calls, provider.spec.free)}${report.incomplete ? `, INCOMPLETE: ${report.stopped}` : ''}`;
   return {
     ok: t.errors === 0 && !report.incomplete,
     dryRun: false,

@@ -146,7 +146,7 @@ export async function driftMain(
     for (const o of run.outcomes) log(`${o.expect === 'drift' ? (o.verdict === 'drift' ? 'caught ' : 'MISSED ') : o.verdict === 'drift' ? 'FLAGGED' : 'ok     '} ${o.name}: expect ${o.expect}, got ${o.verdict}${o.no_pair ? ' (no pair)' : ''}${o.error ? ` - ${o.error}` : ''}`);
     const common = { provider: provider.name, model: tuning.judgeModel, unknown_cost_calls: unknownCalls };
     if (a.repeat === 1) {
-      const note = `caught ${s.caught} of ${s.breaking} breaking, missed ${s.missed}, wrongly flagged ${s.wronglyFlagged} of ${s.harmless} harmless, ${s.unclear} unclear, ${s.errors} errors, ${judged} judged pairs, ${costText(cost, unknownCalls)}`;
+      const note = `caught ${s.caught} of ${s.breaking} breaking, missed ${s.missed}, wrongly flagged ${s.wronglyFlagged} of ${s.harmless} harmless, ${s.unclear} unclear, ${s.errors} errors, ${judged} judged pairs, ${costText(cost, unknownCalls, provider.spec.free)}`;
       return {
         ok: s.breaking > 0 && s.missed === 0 && s.wronglyFlagged === 0 && s.errors === 0,
         note,
@@ -155,7 +155,7 @@ export async function driftMain(
     }
     const sum = summariseRepeats(runs.map((r) => r.outcomes));
     for (const c of sum.cases) log(`${c.flipped ? 'FLIPPED' : 'steady '} ${c.name}: expect ${c.expect}, got ${c.verdicts.join(', ')}`);
-    const note = `${provider.name} ${tuning.judgeModel}: ${sum.runs} runs of ${sum.cases.length} cases, accuracy ${sum.correct} of ${sum.total}, ${sum.flips} flipped, ${costText(cost, unknownCalls)}, ${modelSeconds}s of model time`;
+    const note = `${provider.name} ${tuning.judgeModel}: ${sum.runs} runs of ${sum.cases.length} cases, accuracy ${sum.correct} of ${sum.total}, ${sum.flips} flipped, ${costText(cost, unknownCalls, provider.spec.free)}, ${modelSeconds}s of model time`;
     return {
       ok: runs.every((r) => r.score.breaking > 0 && r.score.missed === 0 && r.score.wronglyFlagged === 0 && r.score.errors === 0),
       note,
@@ -196,7 +196,7 @@ export async function driftMain(
   });
   const t = report.totals;
   const unlinked = report.commits.reduce((n, c) => n + c.no_linked_intent.length, 0);
-  const note = `${report.commits.length} commits, ${t.pairs} pairs (${t.judged} judged, ${t.by_hash} by hash), ${t.drift} drift, ${t.unclear} unclear, ${t.errors} errors, ${t.budget_skipped} over budget, ${t.missing_targets} missing targets, ${unlinked} changed files with no linked intent, ${costText(t.cost_usd, t.unknown_cost_calls)}`;
+  const note = `${report.commits.length} commits, ${t.pairs} pairs (${t.judged} judged, ${t.by_hash} by hash), ${t.drift} drift, ${t.unclear} unclear, ${t.errors} errors, ${t.budget_skipped} over budget, ${t.missing_targets} missing targets, ${unlinked} changed files with no linked intent, ${costText(t.cost_usd, t.unknown_cost_calls, provider.spec.free)}`;
   return {
     // a missing target is a broken binding (ADR-0030), so it fails the check like drift does
     ok: t.drift === 0 && t.errors === 0 && t.budget_skipped === 0 && t.missing_targets === 0,

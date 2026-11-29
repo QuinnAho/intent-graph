@@ -231,6 +231,15 @@ describe('cost and budget rules', () => {
     expect(costText(0, 3)).toBe('cost unknown (3 calls)');
   });
 
+  it('says free for a free provider instead of $0.0000', () => {
+    // a local model costs nothing, and the line should say so in words
+    expect(costText(0, 0, true)).toBe('free');
+    // a price in the table still wins, so dollars show
+    expect(costText(0.002, 0, true)).toBe('$0.0020');
+    // a paid provider that spent nothing still prints dollars, as before
+    expect(costText(0, 0)).toBe('$0.0000');
+  });
+
   it('lets one unknown call make a sum unknown', () => {
     expect(mergeCostSource('reported', 'unknown')).toBe('unknown');
     expect(mergeCostSource('reported', 'estimated')).toBe('estimated');

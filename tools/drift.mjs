@@ -28,6 +28,11 @@ try {
   process.exit(1);
 }
 
+// a bad flag or provider has no report, and writing one would wipe latest.json, which the live page reads
+if (result.report === null) {
+  console.log(`FAIL drift (${secs()}s) - ${result.note}`);
+  process.exit(1);
+}
 mkdirSync(runDir, { recursive: true });
 const reportPath = join(runDir, 'report.json');
 writeFileSync(reportPath, JSON.stringify({ result: result.ok ? 'PASS' : 'FAIL', seconds: secs(), note: result.note, args: process.argv.slice(2), report: result.report }, null, 2));

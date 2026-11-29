@@ -96,9 +96,9 @@ export function budgetReached(s: { readonly spentUsd: number; readonly calls: nu
   return s.unknownCostCalls > 0 && s.calls >= t.unknownCostCallCap;
 }
 
-/** Dollars for a line of text. Unknown cost is said so, never printed as $0. */
-export function costText(spentUsd: number, unknownCostCalls: number): string {
-  if (unknownCostCalls === 0) return `$${spentUsd.toFixed(4)}`;
+/** Dollars for a line of text. Unknown cost is said so, never printed as $0, and a free provider says free. */
+export function costText(spentUsd: number, unknownCostCalls: number, free = false): string {
+  if (unknownCostCalls === 0) return free && spentUsd === 0 ? 'free' : `$${spentUsd.toFixed(4)}`;
   const calls = `${unknownCostCalls} ${unknownCostCalls === 1 ? 'call' : 'calls'}`;
   return spentUsd > 0 ? `$${spentUsd.toFixed(4)} known, cost unknown on ${calls}` : `cost unknown (${calls})`;
 }
