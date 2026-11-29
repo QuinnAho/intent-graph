@@ -36,6 +36,8 @@ const SHOW_LIMIT_MS = 6000;
 const STOP_LIMIT_MS = 10000;
 const PIN_MIN_PX = 12;
 const ACCEPT_LIMIT_MS = 2000;
+// the minimap is behind a tuning switch, off by default (owner, 2026-11-29). the script reads the switch, so a switched-on build is still proven.
+const MINIMAP_ON = /minimapOn:\s*true/.test(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'));
 
 const fixture = join(root, 'tests', 'fixtures', 'live-workspace');
 const cli = join(root, 'packages', 'skill', 'src', 'live', 'cli.ts');
@@ -261,7 +263,7 @@ try {
       if (Math.abs(v.left - INSET_PX) > CORNER_TOL_PX || Math.abs(v.top - INSET_PX) > CORNER_TOL_PX) await fail(`at ${w} the spec block's top left is at ${v.left.toFixed(1)}, ${v.top.toFixed(1)}, want ${INSET_PX}, ${INSET_PX}`);
       if (!v.hint || !/F shows all/.test(v.hint)) await fail(`at ${w} the view holds part of the graph but the line says ${JSON.stringify(v.hint)}`);
     } else if (v.hint) await fail(`at ${w} the whole block is in view but the line shows`);
-    if ((w >= 700) !== v.minimap) await fail(`at ${w} the minimap is ${v.minimap ? 'there' : 'missing'}`);
+    if ((MINIMAP_ON && w >= 700) !== v.minimap) await fail(`at ${w} the minimap is ${v.minimap ? 'there' : 'missing'}`);
     if (v.minimap && v.hint && overlap(await rectOf(p, '.react-flow__minimap'), await rectOf(p, '[data-partial-hint]'))) await fail(`at ${w} the minimap covers the line`);
     await frame(p, `repo-${w}x${h}-first`);
     // F shows all of the spec block, the line goes
@@ -302,8 +304,26 @@ try {
     console.log(`ok narrow repo (${secs()}s) - at 480 the bar takes ${rows.rows} lines, Tab reaches the line at the foot`);
   }
 
-  // the line goes when the person moves the view, the minimap moves the view
+  // the line goes when the person moves the view, the minimap moves the view (only when its switch is on)
   {
+    const p3 = await open(1440, 900);
+    if (await p3.locator('[data-legend]').count()) { await p3.locator('[data-legend-button]').click(); await p3.waitForTimeout(500); }
+    await p3.mouse.move(700, 400);
+    await p3.mouse.down();
+    await p3.mouse.move(600, 350, { steps: 5 });
+    await p3.mouse.up();
+    await p3.waitForTimeout(300);
+    if (await p3.locator('[data-partial-hint]').count()) await fail('the line stayed after a pan');
+    await p3.close();
+  }
+  if (!MINIMAP_ON) {
+    for (const w of [1440, 700]) {
+      const p = await open(w, 900);
+      if (await p.locator('.react-flow__minimap').count()) await fail(`the minimap is drawn at ${w} with its switch off`);
+      await p.close();
+    }
+    console.log(`ok line and minimap (${secs()}s) - the line goes on a pan, the minimap switch is off and nothing is drawn at 1440 and 700`);
+  } else {
     const p = await open(1440, 900);
     if (await p.locator('[data-legend]').count()) {
       await p.locator('[data-legend-button]').click();
@@ -327,17 +347,8 @@ try {
     await p2.mouse.up();
     await p2.waitForTimeout(300);
     if ((await viewOf(p2)) === v0) await fail('a drag on the minimap did not move the view');
-    const p3 = await open(1440, 900);
-    if (await p3.locator('[data-legend]').count()) { await p3.locator('[data-legend-button]').click(); await p3.waitForTimeout(500); }
-    await p3.mouse.move(700, 400);
-    await p3.mouse.down();
-    await p3.mouse.move(600, 350, { steps: 5 });
-    await p3.mouse.up();
-    await p3.waitForTimeout(300);
-    if (await p3.locator('[data-partial-hint]').count()) await fail('the line stayed after a pan');
     await p.close();
     await p2.close();
-    await p3.close();
     console.log(`ok line and minimap (${secs()}s) - the line goes on a minimap click and on a pan, a click and a drag on the minimap move the view`);
   }
   if (!(await stopServer(rsrv))) await fail('repo server did not stop');

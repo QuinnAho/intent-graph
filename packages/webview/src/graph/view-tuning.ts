@@ -65,6 +65,8 @@ export const PROPOSAL_TUNING = {
 
 // the minimap and the line that says the view holds part of the graph (lane 17)
 export const OVERVIEW_TUNING = {
+  // the minimap is off until the code block has its own layout (owner, 2026-11-29). its code stays.
+  minimapOn: false,
   // no minimap in a window narrower than this, px
   minimapMinPx: 700,
   minimapWidth: 180,

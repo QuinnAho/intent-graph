@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { nextFitKind, pageFit, type PageFitInput } from '../src/graph/fit-model.js';
-import { FIT_TUNING } from '../src/graph/view-tuning.js';
+import { minimapShown } from '../src/graph/overview-model.js';
+import { FIT_TUNING, OVERVIEW_TUNING } from '../src/graph/view-tuning.js';
 
 // the spec block measured on this repo (research note): 2126 by 1540 at 0,0
 const block = { x: 0, y: 0, width: 2126, height: 1540 };
@@ -196,5 +197,17 @@ describe('shownStates', () => {
   it('a compact bar folds zero counts away, a wide one keeps them', () => {
     expect(shownStates(CHECK_STATES, counts, true)).toEqual(['pending']);
     expect(shownStates(CHECK_STATES, counts, false)).toEqual(['verified', 'failed', 'pending']);
+  });
+});
+
+describe('minimapShown', () => {
+  it('is off by default in the tuning, at every width', () => {
+    expect(OVERVIEW_TUNING.minimapOn).toBe(false);
+    for (const w of [480, 700, 1440]) expect(minimapShown(w, { on: OVERVIEW_TUNING.minimapOn, minWidthPx: OVERVIEW_TUNING.minimapMinPx })).toBe(false);
+  });
+  it('when switched on, shows from the minimum width up', () => {
+    const rule = { on: true, minWidthPx: 700 };
+    expect(minimapShown(699, rule)).toBe(false);
+    expect(minimapShown(700, rule)).toBe(true);
   });
 });

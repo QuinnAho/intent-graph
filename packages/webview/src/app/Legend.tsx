@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 
 import { getNodeIcon, type NodeKind } from '../graph/nodes/nodeIcons.js';
 import { DriftMark, EMPTY_SIDE, InferredPill, PinCount, RobotIcon, StatusMark, WarningMark, pinStyle, type DriftInfo } from '../graph/nodes/shared/nodeChrome.js';
+import { OVERVIEW_TUNING } from '../graph/view-tuning.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { useGraphStore } from '../store/graph-slice.js';
 import { ROBOT_DRIFT_TITLE, ROBOT_TITLE, legendKinds } from './glance-model.js';
@@ -201,7 +202,7 @@ export function Legend(): JSX.Element | null {
       <Row mark={<span style={{ position: 'relative', display: 'inline-block', width: '64px', height: '18px' }}><span style={{ position: 'absolute', left: 0, top: '18px', width: '64px' }}><PinCount side="in" label="3 code" /></span></span>}>Wires to the other block are counted on the pin, not drawn.</Row>
 
       <h3 style={H3}>The view</h3>
-      <Row mark={<span data-legend-minimap="" style={{ ...BOX, border: '1px solid var(--ig-edge)' }}>minimap</span>}>Bottom right: the whole graph, each box in its kind's colour. Click or drag it to move the view.</Row>
+      {OVERVIEW_TUNING.minimapOn ? <Row mark={<span data-legend-minimap="" style={{ ...BOX, border: '1px solid var(--ig-edge)' }}>minimap</span>}>Bottom right: the whole graph, each box in its kind's colour. Click or drag it to move the view.</Row> : null}
       <Row mark={<span style={{ ...BOX, borderRadius: '999px', border: '1px solid var(--ig-edge)' }}>Part of the graph</span>}>The view holds part of the graph, so the text can be read. Press F to see all of it.</Row>
 
       <h3 style={H3}>Keys</h3>

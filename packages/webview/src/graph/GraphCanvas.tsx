@@ -40,6 +40,7 @@ import { WireEdge } from './edges/WireEdge.js';
 import { viewToClearPanel } from './keep-in-view.js';
 import { dragHold } from './drag-hold.js';
 import { calmHoverUntilMove } from './drop-calm.js';
+import { minimapShown } from './overview-model.js';
 import { EDIT_TIMING, FIT_TUNING, KIND_COLORS, KIND_DEFAULT_COLOR, NEST_TUNING, OVERVIEW_TUNING, PANEL_TUNING, WIRE_EDIT_TUNING, WIRE_TUNING } from './view-tuning.js';
 import { GLANCE_TUNING } from '../app/glance-tuning.js';
 import { FOLD_BOX_KIND } from './fold-model.js';
@@ -280,7 +281,7 @@ function Overview(props: { moved: { current: boolean } }): JSX.Element | null {
   const rf = useReactFlow();
   const winWidth = useWindowWidth();
   const legendOpen = useUiStore((s) => s.legendOpen);
-  if (winWidth < OVERVIEW_TUNING.minimapMinPx) return null;
+  if (!minimapShown(winWidth, { on: OVERVIEW_TUNING.minimapOn, minWidthPx: OVERVIEW_TUNING.minimapMinPx })) return null;
   const right = OVERVIEW_TUNING.minimapMargin + (legendOpen ? GLANCE_TUNING.legendWidth : 0);
   const moved = (): void => {
     props.moved.current = true;
