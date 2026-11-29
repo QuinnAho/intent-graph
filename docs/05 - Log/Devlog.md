@@ -350,3 +350,26 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 
 **Cost.** Lane 13 builder: opus at high, 308k tokens, 43 minutes. Verifier: sonnet at medium, 170k tokens, about 20 minutes. Fix: sonnet at medium, 140k tokens, 41 minutes, most of it spent on the flaky script. The walk: sonnet at medium, 139k tokens, 11 minutes. The research: sonnet at medium, 108k tokens, 4 minutes.
 
+
+### 2026-11-29, 4:00 AM  Steady checks, a harness not tied to one provider, step 1 built
+
+**What happened.** The owner asked to catch up, continue, and research how to turn the tool into an end-to-end harness that is not tied to one provider.
+
+- Steady checks is on `day-2` (merge `08eb8ec`, lane head `31518f0`). `e2e-edit`, `e2e-nested` and `e2e-drift-marks` wait on page state through a small helper, `tools/e2e-wait.mjs`, and each held 5 of 5 under a 7-core burner and 5 of 5 on a quiet machine. Nothing was loosened. The 400 ms single-click bound in `e2e-edit` is now timed on the page clock, from the press to the first frame with the panel.
+- Two research notes and an approaches note on a harness ([[2026-11-29 Harness - Approaches]]). The owner picked option B: two small seams, Claude stays the default. Recorded as [[0033-a-harness-not-tied-to-one-provider]].
+- Step 1, lane `model-port`, is built at `cc10db7`: the judge and the inference call one port, `claude -p` stays the default adapter with its argv unchanged, and a `fetch` adapter reaches any OpenAI-compatible endpoint. `node tools/drift.mjs --provider X --model Y --repeat N` compares judges on the seeded cases. An unknown cost prints "cost unknown", never `$0`. No dependency added.
+- A third research note on how others build a "how it works" layer and a single prompt box ([[2026-11-29 Layers and Prompt Box - Others]]), from the owner's thought of the same night. Call 13 on the [[Board]].
+
+**Why it matters.** The gate can now be trusted on a busy machine, which a night of parallel lanes needs. And the drift check, the one part we built that calls a model, no longer depends on one vendor.
+
+**Evidence.** Steady checks on its head: `PASS all (70.9s) - 4 steps, 624 tests`, `PASS e2e-nested (73.6s)`, `PASS e2e-drift-marks (24.2s)`, `PASS e2e-edit (72.6s)`. Model port: `PASS all (70s) - 4 steps, 656 tests`, its new test file 32 of 32 five runs in a row, all against a fake endpoint.
+
+**Not verified.** The model port has had no held-out verifier yet and no live call to another provider (the owner has not picked one). Its default model ids and its one price are starting points. Why `Enter` on a code row once failed to select its code is not proven: the script now waits for the focus first, and a one-frame flicker in the page is suspected.
+
+**Lessons.**
+
+- One agent's CPU burner turned another lane's gate red: `live-activity.test.ts` timed out at 5 s twice in the full suite and passed 22 of 22 alone. A load test needs the machine to itself, or the other gates wait.
+- The model port builder stalled with an hour of work uncommitted. It was asked to commit in whole steps and did not. The work was on disk, so the orchestrator could gate it, fix two lint lines and commit. A brief should ask for the first commit early, with a time in it.
+- The first steady checks agent stopped with one of three scripts done, and the second hit its time box with one more. Giving each agent one script would have fit the box.
+
+**Cost.** Steady checks: two sonnet agents at medium today, 138k and 111k tokens. The first one, on 2026-11-28, did not report. Model port builder: sonnet at medium, stalled, tokens not reported. Three research agents: sonnet at medium, 95k, 138k and 85k tokens, 6 to 8 minutes each.
