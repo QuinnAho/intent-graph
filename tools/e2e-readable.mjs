@@ -222,9 +222,10 @@ try {
   };
 
   // 1 this repo with the real report from the main checkout
-  const mainRoot = resolve(root, '..', '..');
+  // the real report: this folder's own when run in the main checkout, else the main checkout two up from .wt/<lane>
+  const mainRoot = existsSync(join(root, '.runs', 'infer', 'latest.json')) ? root : resolve(root, '..', '..');
   const latest = join(mainRoot, '.runs', 'infer', 'latest.json');
-  if (!existsSync(latest) || mainRoot === root) await fail('no real inference report in the main checkout, the lane needs one');
+  if (!existsSync(latest)) await fail('no real inference report in the main checkout, run node tools/infer.mjs there once');
   const named = String(JSON.parse(readFileSync(latest, 'utf8')).report ?? '');
   const reportPath = isAbsolute(named) ? named : join(mainRoot, named);
   const rwork = mkdtempSync(join(tmpdir(), 'ig-readable-repo-'));
