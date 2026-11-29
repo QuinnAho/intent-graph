@@ -1,11 +1,11 @@
 ---
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 # Board
 
 Open work only. A finished lane moves to the [[Devlog]] in the same turn. Rules: [[How We Work]].
 
-`main` holds everything through lane 12, the first half of lane 14 and lane 16. `day-2` also holds lane 13 since 2026-11-28 (merge `b4350bd`). It goes to `main` after a full clean gate, see the [[Devlog]]. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
+`main` holds lanes 7 to 13, 16, the first half of 14, steady checks and the CI fix since 2026-11-29 (`1bb7d14`, GitHub CI green for the first time since April). New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
 
 ## Lanes with a go
 
@@ -16,31 +16,30 @@ The owner on 2026-11-27, in the evening, paraphrased: this should be a tool for 
 | Lane | What | Status |
 |---|---|---|
 | 17 a first view you can read | A floor under the page's own fit so text stays 9 px or more, a minimap, plain words in the bar, bigger pin areas, a sheet in a narrow window. From the walk and the research of 2026-11-28. Held-back checks are written (`.runs/night-2/held-out/readable.md`, not in git) | in work since 2026-11-28, see [[readable]] |
-| steady checks | `e2e-drift-marks`, `e2e-edit` and `e2e-nested` go red on a busy machine. Make them hold with no assertion loosened | branch `steady-checks`. The first agent stopped after the `e2e-drift-marks` fix (`aefb001`). A second one took the rest on 2026-11-29 |
+| harness step 1, the model port | The judge and the inference call one port. Claude stays the default, a `fetch` adapter reaches any OpenAI-compatible endpoint ([[0033-a-harness-not-tied-to-one-provider]]) | built and green at `cc10db7` on branch `model-port`, 656 tests. Not verified yet, see [[model-port]] (held-back checks in `.runs/day-3/held-out/model-port.md`) |
 | 18 steady boxes | Opening a fold or an intent moves only what it must. Keep every other box where it was and push apart what overlaps, from the research of 2026-11-28 | after 17, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
 | 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, comes after lane 17, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). The data holds the time of a lane's newest change only, so "since when" needs one more field |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 |
 
-### Handoff (2026-11-28, 4:10 AM)
+### Handoff (2026-11-29, about 4 AM)
 
-Done: lane 13 is on `day-2` (merge `b4350bd`, lane head `2ab81f7`), not yet on `main`. Lanes 11, 12, 16 and the first half of lane 14 are on `main` at `58a0533`.
+Done: steady checks on `day-2` (merge `08eb8ec`), then `main` moved to `day-2` after a full clean gate: `PASS all`, 624 tests, and all 10 end-to-end scripts in one pass. Harness research, the owner's pick and ADR 0033. Step 1 built. See the [[Devlog]].
 
-In flight:
+Nothing is running. In the worktrees, waiting:
 
-- Lane 17, branch `readable`, worktree `.wt/readable`, built at `e1271cd` on top of lane 13. The builder reported `PASS all`, 648 tests. Not yet gated by the orchestrator, not yet verified. Known before the verifier: the minimap is a black box with a speck on this repo, because the code block is about 18700 by 16500 px. `e2e-nested` failed 2 of 3 runs on this branch.
-- Steady checks, branch `steady-checks`, worktree `.wt/steady-checks`, an agent at work since 4:00 AM. It runs a CPU burner on purpose, so every timing on the machine is slow until it ends.
+- `model-port` (`.wt/model-port`), green at `cc10db7`, not verified.
+- Lane 17, `readable` (`.wt/readable`), built at `e1271cd` on top of lane 13, not gated or verified. Faults seen in its frames before any verifier: the minimap is a black box with a speck on this repo (the code block is about 18700 by 16500 px), and at 480 px the sheet cuts off the Save row. `e2e-nested` failed 2 of 3 on this branch before steady checks.
 
 Next, in order:
 
-1. When steady checks reports: gate it, merge it into `day-2`, then into `readable`. Run `e2e-nested` five times on `readable`. If it still fails, that is a real fault between lanes 13 and 17: find it before anything merges.
-2. Gate lane 17 (`node tools/verify.mjs all` and all eleven end-to-end scripts), send a verifier with `.runs/night-2/held-out/readable.md`, then one fix round that also deals with the minimap. Merge into `day-2`. With a full clean gate on `day-2`, merge `day-2` into `main`.
-3. Lane 18 ([[steady-boxes]]) and the second half of lane 14 ([[agents-view]]) can run side by side: their files are split in the notes, and held-back checks for both are in `.runs/night-2/held-out/`. Then lane 15, which needs a lane note.
-4. After each lane: frames of the merged state into `docs/05 - Log/Frames/2026-11-28/` with a verdict each. Lane 13's are still to take (`node tools/e2e-nested.mjs --frames`).
-5. For the extension, still open: one status bar item, the editor's theme passed into the page, a stable address per workspace so the page remembers what was closed, the line above a bound function (needs call 3).
+1. Verify `model-port`: a fresh verifier (sonnet, medium) with `.runs/day-3/held-out/model-port.md`. Check 16 is one live default run by the orchestrator, a few cents. Then merge into `day-2` and `main`.
+2. Lane 17: merge `day-2` into `readable`, run `e2e-nested` five times there (a fail is a real fault between lanes 13 and 17), gate it (verify, the 10 scripts and `e2e-readable`), a verifier with `.runs/night-2/held-out/readable.md`, one fix round with the minimap and the sheet. Frames to the owner, then merge.
+3. The owner asked for an end-of-day page: what was built, how each piece works with a diagram each, the frames, the open calls. Make it once 1 and 2 are in.
+4. Then lane 18 ([[steady-boxes]]) and the second half of lane 14 ([[agents-view]]) side by side, then lane 15. Frames of lane 13's merged state are still to take (`node tools/e2e-nested.mjs --frames`). Extension leftovers: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
 
-Open for the owner: calls 3, 4, 8, 9, 10 and 11 below. Call 3 unblocks the most: with the anchor format accepted, this repo's own intents can be bound to code and lane 13 has something real to show. Also whether to prune the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, and now `nested-code`).
+Open for the owner: calls 3, 4 and 8 to 13 below. Call 3 unblocks the most. Also whether to prune the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, and now `steady-checks`).
 
-The run log of the night is `.runs/night-2/log.jsonl`.
+The run log of the day is `.runs/day-3/log.jsonl`.
 
 Lane 11 (at a glance: the state bar, the legend, the robot, key hints) is on `main` since late 2026-11-27. See the [[Devlog]]. Frames with a verdict each: `docs/05 - Log/Frames/2026-11-27 Day 2/README.md`, frames `11a` to `11h`. What it left open is under Known and in call 9.
 
@@ -68,7 +67,8 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 
 10. **Does a click on a node only select it?** From the walk: with editing on, one click opens the form with Save and Cancel, and a first-time user expected a click to select and nothing more. Blueprint shows editable details on select, which is what the page does now. Recommended: keep it, and make the form look like details, not like an edit in progress.
 11. **Delete in the right-click menu?** The walk missed it. A delete removes a spec file, so it waits for a yes. Recommended: yes, with undo, and only with editing on.
-12. **A harness not tied to one provider.** Three picks in [[2026-11-29 Harness - Approaches]]: the road (recommended: two small seams, Claude stays the default), the second provider to try, and whether IntentGraph starts agents itself or only shows them. A yes needs a new ADR over point 8 of ADR 0029.
+12. **A harness not tied to one provider.** Three picks in [[2026-11-29 Harness - Approaches]]: the road (recommended: two small seams, Claude stays the default), the second provider to try, and whether IntentGraph starts agents itself or only shows them. A yes needs a new ADR over point 8 of ADR 0029. The owner picked the road on 2026-11-29 ([[0033-a-harness-not-tied-to-one-provider]]), step 1 is lane `model-port`. Still open: the second provider, and whether IntentGraph starts agents itself.
+13. **Three layers and one text box.** The owner's thought of 2026-11-29: intent, how the code works, the code, and one text box as the way in. Research: [[2026-11-29 Layers and Prompt Box - Others]]. Recommended: the box writes a proposed intent you confirm, a Run sends it through the harness, and the middle layer is built per intent (not one map of the whole repo), proposed and then checked. Needs call 3 first. Thought, not a go.
 
 ## Next, not started (each needs a go)
 
@@ -116,4 +116,6 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - Proposals do not open to show the code they cite. Lane 15 is where that belongs.
 - In a browser tab a click on a code row selects the code node, and the side panel of the intent closes without a word.
 - The frames in the lane 13 folder were taken before its fix round. Frames of the merged state are still to take.
+- `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite while a CPU burner runs. It passes 22 of 22 alone. A load test needs the machine to itself.
+- `Enter` on a code row once failed to select its code. `e2e-nested` now waits for the focus first. A one-frame selection flicker in the page is suspected, not proven.
 

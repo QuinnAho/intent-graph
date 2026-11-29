@@ -14,6 +14,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { boxBackAt, centreOfBox, drawnBox, waitUntil } from './e2e-wait.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -161,11 +162,7 @@ function changedLines(a, b) {
 }
 
 // lane 8 helpers: real mouse drags, a file that must change in exactly the parent and updated lines
-const centreOf = async (page, sel) => {
-  const b = await page.locator(sel).first().boundingBox();
-  if (!b) await fail(`${sel} is not on screen`);
-  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-};
+const centreOf = async (page, sel) => centreOfBox(await drawnBox(page, sel));
 async function dragMouse(page, from, to, { hold } = {}) {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -219,7 +216,7 @@ async function waitForFile(file, test, ms = 4000) {
   return null;
 }
 // the screen point half way along a drawn wire, where a click lands on it
-const wireMid = (page, src, dst) => page.evaluate(([s, d]) => {
+const wireMidNow = (page, src, dst) => page.evaluate(([s, d]) => {
   const g = document.querySelector(`[data-wire-src="${s}"][data-wire-dst="${d}"]`);
   const p = g?.querySelector('path.react-flow__edge-path') ?? g?.querySelector('path');
   if (!p) return null;
@@ -227,6 +224,7 @@ const wireMid = (page, src, dst) => page.evaluate(([s, d]) => {
   const m = p.getScreenCTM();
   return { x: m.a * pt.x + m.c * pt.y + m.e, y: m.b * pt.x + m.d * pt.y + m.f };
 }, [src, dst]);
+const wireMid = (page, src, dst) => waitUntil(`wire ${src} to ${dst} drawn`, () => wireMidNow(page, src, dst));
 const pinSel = (nodeSel, id, side) => `${nodeSel(id)} .react-flow__handle[data-handlepos="${side}"]`;
 const noticeOf = (page) => page.evaluate(() => {
   const n = document.querySelector('[data-notice]');
@@ -361,7 +359,7 @@ async function wireChecks(page, w, nodeSel) {
   // pan the view down by dragging empty canvas, so the target box is not at the window edge where a held node pans the view
   await dragMouse(page, { x: 250, y: 300 }, { x: 250, y: 500 });
   await page.waitForTimeout(600);
-  const gb = await page.locator(nodeSel(gid)).boundingBox();
+  const gb = await drawnBox(page, nodeSel(gid), gid);
   const grab = { x: gb.x + 40, y: gb.y + 14 };
   await dragMouse(page, grab, await centreOf(page, nodeSel('concept-shapes')), {
     hold: async () => {
@@ -382,7 +380,7 @@ async function wireChecks(page, w, nodeSel) {
   const n3 = await noticeOf(page);
   if (!/^Moved .+ into Shapes\./.test(n3?.text ?? '') || !n3.undo) await fail(`move notice is ${JSON.stringify(n3)}`);
   // the notice sits in the strip under the canvas and covers no node
-  const noticeBox = await page.locator('[data-notice]').boundingBox();
+  const noticeBox = await drawnBox(page, '[data-notice]', 'the notice');
   const canvasBottom = await page.evaluate(() => document.querySelector('.react-flow').getBoundingClientRect().bottom);
   if (!noticeBox || noticeBox.y < canvasBottom - 1) await fail(`the notice is not under the canvas: ${JSON.stringify(noticeBox)} canvas bottom ${canvasBottom}`);
   await page.screenshot({ path: join(runDir, 'wire-6-notice-strip.jpg'), ...FRAME });
@@ -408,14 +406,21 @@ async function wireChecks(page, w, nodeSel) {
   await page.keyboard.type('Adds numbers fast');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(60);
-  const gb2 = await page.locator(nodeSel(gid)).boundingBox();
+  const probe = () => page.evaluate(([g, c]) => { const r = (id) => { const b = document.querySelector(`.react-flow__node[data-id="${id}"]`)?.getBoundingClientRect(); return b ? [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)] : null; }; return { node: r(g), shapes: r(c), view: document.querySelector('.react-flow__viewport')?.style.transform, version: document.documentElement.dataset.graphVersion }; }, [gid, 'concept-shapes']);
+  const probes = [await probe()];
+  const gb2 = await drawnBox(page, nodeSel(gid), gid);
+  probes.push(await probe());
   await dragMouse(page, { x: gb2.x + 40, y: gb2.y + 14 }, await centreOf(page, nodeSel('concept-shapes')));
+  probes.push(await probe());
   const fastOk = await waitForFile(gfile, (t) => t.includes('parent: concept-shapes'), 6000);
   // the request events reach this process a little after the browser sends them: wait for both before the listener goes
   const postsBy = Date.now() + 3000;
   while (posts.length < 2 && Date.now() < postsBy) await page.waitForTimeout(50);
   page.off('request', onRequest);
-  if (!fastOk) await fail(`a move taken right after a rename was never written, requests were ${JSON.stringify(posts)}`);
+  if (!fastOk) {
+    await page.screenshot({ path: join(runDir, 'crash-fast-move.jpg'), ...FRAME }).catch(() => {});
+    await fail(`a move taken right after a rename was never written, requests were ${JSON.stringify(posts)}, page before the grab, at it and after the drop ${JSON.stringify(probes)}`);
+  }
   if (!readFileSync(rfile, 'utf8').includes('title: Adds numbers fast')) await fail('the rename taken first was not written');
   const order = posts.map((p) => p.split('?')[0]);
   if (order.join(' ') !== '/api/node /api/parent') await fail(`the rename and the move were sent as ${JSON.stringify(posts)}`);
@@ -429,14 +434,17 @@ async function wireChecks(page, w, nodeSel) {
   // snap back: a small move inside its own box, and a drop on empty canvas, write nothing and put it back
   await page.waitForTimeout(900);
   for (const [name, dx, dy] of [['small move', 24, 10], ['empty canvas', 0, 0]]) {
-    const before = await page.locator(nodeSel(gid)).boundingBox();
+    const before = await drawnBox(page, nodeSel(gid), gid);
     const at = { x: before.x + 40, y: before.y + 14 };
     const to = name === 'empty canvas' ? { x: 250, y: 420 } : { x: at.x + dx, y: at.y + dy };
     await dragMouse(page, at, to);
     await page.waitForTimeout(NOTHING_WRITTEN_WAIT_MS);
     if (readFileSync(gfile, 'utf8') !== g0) await fail(`a ${name} wrote the file`);
-    const after = await page.locator(nodeSel(gid)).boundingBox();
-    if (Math.abs(after.x - before.x) > 1 || Math.abs(after.y - before.y) > 1) await fail(`after a ${name} the node did not go back`);
+    const after = await boxBackAt(page, nodeSel(gid), before, 1, `${gid} after a ${name}`);
+    if (Math.abs(after.x - before.x) > 1 || Math.abs(after.y - before.y) > 1) {
+      await page.screenshot({ path: join(runDir, 'crash-snap-back.jpg'), ...FRAME }).catch(() => {});
+      await fail(`after a ${name} the node did not go back: before ${JSON.stringify(before)}, after ${JSON.stringify(after)}, view ${await page.evaluate(() => document.querySelector('.react-flow__viewport')?.style.transform)}`);
+    }
   }
   done.push('a small move and a drop on empty canvas snap back and write nothing');
 
@@ -530,7 +538,7 @@ async function readOnlyWireChecks(rpage, r, nodeSel) {
     },
   });
   const gid = 'intent-greets-by-name';
-  const before = await rpage.locator(nodeSel(gid)).boundingBox();
+  const before = await drawnBox(rpage, nodeSel(gid), gid);
   const concept = await centreOf(rpage, nodeSel('concept-calculator'));
   await dragMouse(rpage, { x: before.x + 40, y: before.y + 14 }, { x: before.x + 240, y: before.y + 160 }, {
     hold: async () => {
@@ -539,7 +547,7 @@ async function readOnlyWireChecks(rpage, r, nodeSel) {
   });
   // and over the middle of a concept box, where a writable page lights it
   await rpage.waitForTimeout(600);
-  const before2 = await rpage.locator(nodeSel(gid)).boundingBox();
+  const before2 = await drawnBox(rpage, nodeSel(gid), gid);
   await dragMouse(rpage, { x: before2.x + 40, y: before2.y + 14 }, concept, {
     hold: async () => {
       await rpage.waitForTimeout(150);
@@ -547,7 +555,7 @@ async function readOnlyWireChecks(rpage, r, nodeSel) {
     },
   });
   await rpage.waitForTimeout(400);
-  const after = await rpage.locator(nodeSel(gid)).boundingBox();
+  const after = await boxBackAt(rpage, nodeSel(gid), before, 1, `${gid} on the read-only page`);
   if (Math.abs(after.x - before.x) > 1 || Math.abs(after.y - before.y) > 1) await fail('a dragged node did not go back on a read-only page');
   const mid = await wireMid(rpage, kid, iid);
   await rpage.mouse.click(mid.x, mid.y, { button: 'right' });
@@ -1016,12 +1024,26 @@ try {
   // a single click still opens the panel quickly
   await deselect();
   const ct = await titleCentre(gid);
+  // timed on the page's own clock, from the press to the first frame with the panel in it, so the time
+  // this process spends on the protocol while the machine is busy is not counted as the page being slow
+  await page.evaluate((id) => {
+    window.__open = { down: null, shown: null };
+    addEventListener('pointerdown', () => { window.__open.down = performance.now(); }, { capture: true, once: true });
+    const watch = new MutationObserver(() => {
+      if (!document.querySelector(`[data-edit-panel="${id}"]`)) return;
+      watch.disconnect();
+      requestAnimationFrame(() => { window.__open.shown = performance.now(); });
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  }, gid);
   const tClick = Date.now();
   await page.mouse.click(ct.x, ct.y);
   await page.locator(`[data-edit-panel="${gid}"]`).waitFor({ timeout: 3000 });
-  const openMs = Date.now() - tClick;
-  if (openMs > 400) await fail(`a single click took ${openMs} ms to open the panel`);
-  console.log(`ok polish (${secs()}s) - rename hint and text cursor on the title, focus ring ${ring.width}px, tab order never reaches the body, single click opens the panel in ${openMs} ms`);
+  const seenMs = Date.now() - tClick;
+  const opened = await waitUntil('the panel frame time', async () => { const o = await page.evaluate(() => window.__open); return o.down !== null && o.shown !== null ? o : null; });
+  const openMs = Math.round(opened.shown - opened.down);
+  if (openMs > 400) await fail(`a single click took ${openMs} ms to open the panel (${seenMs} ms as this process saw it)`);
+  console.log(`ok polish (${secs()}s) - rename hint and text cursor on the title, focus ring ${ring.width}px, tab order never reaches the body, single click opens the panel in ${openMs} ms (${seenMs} ms as this process saw it)`);
 
   // the right-click menu on a concept
   await page.keyboard.press('Escape');
