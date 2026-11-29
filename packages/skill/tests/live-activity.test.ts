@@ -194,7 +194,9 @@ const graphOf = (root: string, snap: ActivitySnapshot): LiveGraph =>
   composeLiveGraph(build({ repoRoot: root }), readSpecAnchors(join(root, 'spec')), null, root, null, null, { agents: snap.agents, lanes: snap.lanes, caseless: process.platform === 'win32' });
 const activityOf = (g: LiveGraph, id: string): unknown => g.nodes.find((n) => n.id === id)?.activity;
 
-describe('the reader on a temp git repo', () => {
+// real git: one case runs about a dozen git commands, 7 s on a busy windows box, so 5 s was too tight.
+// no assertion here is about speed, the same budget the drift tests on real git get
+describe('the reader on a temp git repo', { timeout: 30_000 }, () => {
   let repo = '';
   let lane = '';
   beforeEach(() => {
