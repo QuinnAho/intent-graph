@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import type { ClaudeCallResult } from '../src/drift/claude-cli.js';
+import type { ModelCallResult } from '../src/drift/port.js';
 import { runDrift, type JudgeFn } from '../src/drift/run.js';
 import { loadSpecNodes } from '../src/drift/spec-nodes.js';
 import { DRIFT_TUNING } from '../src/drift/tuning.js';
@@ -69,7 +69,7 @@ afterAll(() => {
 });
 
 function fakeJudge(calls: string[]): JudgeFn {
-  return async (prompt, nodeId): Promise<ClaudeCallResult> => {
+  return async (prompt, nodeId): Promise<ModelCallResult> => {
     calls.push(prompt);
     return {
       reply: { node_id: nodeId, verdict: 'drift', confidence: 'medium', evidence: 'return sum;', suggested_action: 'restore the clamp at zero' },
@@ -77,6 +77,9 @@ function fakeJudge(calls: string[]): JudgeFn {
       seconds: 0.1,
       model: 'fake',
       error: null,
+      provider: 'fake',
+      tokens: { input: 10, output: 5 },
+      costSource: 'reported',
     };
   };
 }

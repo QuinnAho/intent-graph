@@ -7,7 +7,9 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 import type { InferProposal } from '@intentgraph/shared/schemas';
 
-import { callClaude } from '../drift/claude-cli.js';
+import { modelCaller } from '../drift/call-model.js';
+import { costText } from '../drift/port.js';
+import { resolveProvider, type ResolvedProvider } from '../drift/providers.js';
 import { loadSpecNodes } from '../drift/spec-nodes.js';
 import { collectProjectSnapshot } from '../parser/fileWalker.js';
 import { planFolders, type FolderPlan } from './folders.js';
@@ -21,11 +23,14 @@ export interface InferArgs {
   readonly paths: readonly string[] | null;
   readonly dryRun: boolean;
   readonly budgetUsd: number | null;
+  readonly provider: string | null;
+  readonly model: string | null;
+  readonly baseUrl: string | null;
 }
 
 export type InferArgsParse = { ok: true; args: InferArgs } | { ok: false; error: string };
 
-export const INFER_USAGE = 'usage: node tools/infer.mjs [--root <dir>] [--paths <folder>,<folder>] [--dry-run] [--budget <usd>]';
+export const INFER_USAGE = 'usage: node tools/infer.mjs [--root <dir>] [--paths <folder>,<folder>] [--dry-run] [--budget <usd>] [--provider <name>] [--model <id>] [--base-url <url>]';
 
 /** Pure: argv (after the script name) to options. */
 export function parseInferArgs(argv: readonly string[], repoRoot: string): InferArgsParse {
@@ -37,7 +42,7 @@ export function parseInferArgs(argv: readonly string[], repoRoot: string): Infer
       dryRun = true;
       continue;
     }
-    if (!['--root', '--paths', '--budget'].includes(a)) return { ok: false, error: `unknown argument ${a}` };
+    if (!['--root', '--paths', '--budget', '--provider', '--model', '--base-url'].includes(a)) return { ok: false, error: `unknown argument ${a}` };
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) return { ok: false, error: `${a} needs a value` };
     flags.set(a, v);
@@ -51,7 +56,7 @@ export function parseInferArgs(argv: readonly string[], repoRoot: string): Infer
   const paths = pathsRaw === undefined ? null : pathsRaw.split(',').map((p) => p.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')).filter(Boolean);
   if (paths !== null && paths.length === 0) return { ok: false, error: '--paths needs at least one folder' };
   if (paths?.some((p) => p.startsWith('/') || /^[a-zA-Z]:/.test(p) || p.split('/').includes('..'))) return { ok: false, error: '--paths takes repo-relative folders' };
-  return { ok: true, args: { root: isAbsolute(rootRaw) ? rootRaw : resolve(process.cwd(), rootRaw), paths, dryRun, budgetUsd } };
+  return { ok: true, args: { root: isAbsolute(rootRaw) ? rootRaw : resolve(process.cwd(), rootRaw), paths, dryRun, budgetUsd, provider: flags.get('--provider') ?? null, model: flags.get('--model') ?? null, baseUrl: flags.get('--base-url') ?? null } };
 }
 
 /** Keep the plans a --paths entry names, as the folder itself or a folder under it. */
@@ -102,14 +107,16 @@ export interface InferMainResult {
   readonly dryRun: boolean;
 }
 
-function realCall(tuning: InferTuning): InferCall {
+function realCall(tuning: InferTuning, provider: ResolvedProvider): InferCall {
+  const call = modelCaller(provider);
   return (prompt) =>
-    callClaude(prompt, {
+    call(prompt, {
       model: tuning.model,
       budgetUsd: tuning.perCallBudgetUsd,
       timeoutMs: tuning.callTimeoutMs,
       systemPrompt: INFER_SYSTEM_PROMPT,
       jsonSchema: INFER_JSON_SCHEMA,
+      maxTokens: tuning.maxReplyTokens,
     });
 }
 
@@ -122,7 +129,15 @@ export async function inferMain(
   const parsed = parseInferArgs(argv, repoRoot);
   if (!parsed.ok) return { ok: false, note: `${parsed.error}. ${INFER_USAGE}`, report: null, dryRun: false };
   const a = parsed.args;
-  const tuning: InferTuning = { ...(INFER_TUNING as InferTuning), ...(a.budgetUsd !== null ? { runBudgetUsd: a.budgetUsd } : {}) };
+  // a provider that cannot be used fails here, before any call
+  const resolved = resolveProvider(a.provider, a.baseUrl, process.env);
+  if (!resolved.ok) return { ok: false, note: `${resolved.error}. ${INFER_USAGE}`, report: null, dryRun: false };
+  const provider = resolved.provider;
+  const tuning: InferTuning = {
+    ...(INFER_TUNING as InferTuning),
+    model: a.model ?? provider.spec.inferModel ?? INFER_TUNING.model,
+    ...(a.budgetUsd !== null ? { runBudgetUsd: a.budgetUsd } : {}),
+  };
 
   const spec = loadDeclared(a.root);
   for (const w of spec.warnings) log(`  spec warning: ${w}`);
@@ -158,14 +173,14 @@ export async function inferMain(
     };
   }
 
-  const report = await runInfer({ root: a.root, plans, declared: spec.declared, call: callOverride ?? realCall(tuning), cache, tuning, log });
+  const report = await runInfer({ root: a.root, plans, declared: spec.declared, call: callOverride ?? realCall(tuning, provider), cache, tuning, log });
   cache.save();
   const t = report.totals;
-  const note = `${t.proposals} proposals from ${t.folders} folders, ${t.calls} calls, ${t.cached} cached, ${t.errors} errors, ${t.dropped_anchors} anchors dropped, ${t.dropped_proposals} proposals dropped, $${t.cost_usd.toFixed(4)}${report.incomplete ? `, INCOMPLETE: ${report.stopped}` : ''}`;
+  const note = `${t.proposals} proposals from ${t.folders} folders, ${t.calls} calls, ${t.cached} cached, ${t.errors} errors, ${t.dropped_anchors} anchors dropped, ${t.dropped_proposals} proposals dropped, ${costText(t.cost_usd, t.unknown_cost_calls)}${report.incomplete ? `, INCOMPLETE: ${report.stopped}` : ''}`;
   return {
     ok: t.errors === 0 && !report.incomplete,
     dryRun: false,
     note,
-    report: { mode: 'run', args: { paths: a.paths, budget_usd: tuning.runBudgetUsd }, tuning: { model: tuning.model, prompt_version: tuning.promptVersion }, spec_warnings: spec.warnings, ...report },
+    report: { mode: 'run', args: { paths: a.paths, budget_usd: tuning.runBudgetUsd }, provider: provider.name, tuning: { model: tuning.model, prompt_version: tuning.promptVersion }, spec_warnings: spec.warnings, ...report },
   };
 }

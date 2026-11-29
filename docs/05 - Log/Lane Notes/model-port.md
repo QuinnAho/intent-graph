@@ -72,7 +72,24 @@ Looked at before the start, the builder adds what it finds:
 - promptfoo (MIT): skip for now. Ten seeded cases do not need a framework. Borrow its idea of the same cases across providers with the same assertions.
 - Harbor (Apache-2.0): not for this lane. Its command lines are for the agent port.
 
+Added by the builder:
+
+- Node's own `fetch`, `http` and `AbortController`: adopt. No dependency, and the fake server in the tests is node `http` on port 0.
+- OpenRouter `provider.require_parameters` request field: adopt, from the research note, so a route that ignores the schema is not chosen.
+
 ## Builder notes
+
+New files, all under `packages/skill/src/drift/`: `port.ts` (types and pure cost, budget and key rules), `providers.ts` (provider and price data, `resolveProvider`), `openai-compat.ts` (the adapter), `call-model.ts` (picks the adapter), `repeat.ts` (flips and accuracy). `ClaudeCallResult` is now `ModelCallResult` in `port.ts`, and `claude-cli.ts` keeps `judgeArgs` untouched.
+
+- Reports only gain fields. Judged rows get `provider`, `input_tokens`, `output_tokens` and `cost_source` (null on hash, budget and missing rows). Totals get `unknown_cost_calls` and `model_calls` (drift), `unknown_cost_calls` (inference). Folder rows get the same four row fields. Cases reports get `provider`, `model`, `unknown_cost_calls`, and `repeat` when `--repeat` is above 1.
+- The shared row schema in `packages/shared` was not touched, so a reader that parses with it drops the new row fields. Add them there when the page should show them.
+- `cost_usd` stays a number and is 0 when `cost_source` is `unknown`. Every printed line goes through `costText`, which says "cost unknown", never `$0`.
+- Call cap: `unknownCostCallCap` (40) in both tuning files. It applies once any call had an unknown cost. The inference uses it too.
+- An errored call from a paid provider is counted as unknown cost, since nothing says it was free.
+- `--repeat` accuracy counts a judgment as right only when the verdict equals what the case expects, so `unclear` is a miss.
+- The adapter sends `connection: close`. Without it a reused socket that the server had already closed gave "fetch failed" on a slow run.
+- Default model ids and the one price in `providers.ts` are starting points. No run has checked them. `strict` is not set on the schema, because no provider has been tried with it.
+- `--model` also changes the inference cache key (it already held the model).
 
 ## Results
 

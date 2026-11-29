@@ -9,6 +9,11 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
+import { asRecord, numberOrNull, NO_TOKENS, type ModelCallResult, type Tokens } from './port.js';
+
+/** What the port wants besides the Claude fields: the provider, the tokens and where the cost came from. */
+type Core = Omit<ModelCallResult, 'seconds' | 'provider' | 'tokens' | 'costSource'> & { tokens?: Tokens; costReported?: boolean };
+
 export interface ClaudeCallOptions {
   readonly model: string;
   readonly budgetUsd: number;
@@ -17,14 +22,6 @@ export interface ClaudeCallOptions {
   readonly jsonSchema: object;
 }
 
-export interface ClaudeCallResult {
-  /** structured_output when present, else the result text. */
-  readonly reply: unknown;
-  readonly costUsd: number;
-  readonly seconds: number;
-  readonly model: string | null;
-  readonly error: string | null;
-}
 
 /** Find the claude executable. On Windows the npm shim is a .cmd, so look for the real .exe. */
 export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
@@ -61,17 +58,17 @@ export function judgeArgs(opts: ClaudeCallOptions): string[] {
   ];
 }
 
-export function callClaude(prompt: string, opts: ClaudeCallOptions): Promise<ClaudeCallResult> {
+export function callClaude(prompt: string, opts: ClaudeCallOptions): Promise<ModelCallResult> {
   const dir = mkdtempSync(join(tmpdir(), 'drift-judge-'));
   const t0 = Date.now();
   return new Promise((resolve) => {
-    const done = (r: Omit<ClaudeCallResult, 'seconds'>): void => {
+    const done = ({ tokens, costReported, ...r }: Core): void => {
       try {
         rmSync(dir, { recursive: true, force: true });
       } catch {
         // a leftover empty temp folder is harmless
       }
-      resolve({ ...r, seconds: Math.round((Date.now() - t0) / 100) / 10 });
+      resolve({ ...r, seconds: Math.round((Date.now() - t0) / 100) / 10, provider: 'claude', tokens: tokens ?? NO_TOKENS, costSource: costReported === true ? 'reported' : 'unknown' });
     };
     let child: ChildProcessWithoutNullStreams;
     try {
@@ -101,13 +98,16 @@ export function callClaude(prompt: string, opts: ClaudeCallOptions): Promise<Cla
         return;
       }
       const cost = typeof j['total_cost_usd'] === 'number' ? j['total_cost_usd'] : 0;
+      const costReported = typeof j['total_cost_usd'] === 'number';
       const usage = j['modelUsage'];
       const model = usage && typeof usage === 'object' ? Object.keys(usage)[0] ?? null : null;
+      const u = asRecord(j['usage']);
+      const tokens: Tokens = { input: numberOrNull(u?.['input_tokens']), output: numberOrNull(u?.['output_tokens']) };
       if (j['is_error'] === true || code !== 0) {
-        done({ reply: null, costUsd: cost, model, error: `judge error (exit ${code}, ${String(j['subtype'])}): ${String(j['result'] ?? '').slice(0, 300)}` });
+        done({ reply: null, costUsd: cost, model, error: `judge error (exit ${code}, ${String(j['subtype'])}): ${String(j['result'] ?? '').slice(0, 300)}`, tokens, costReported });
         return;
       }
-      done({ reply: j['structured_output'] ?? j['result'] ?? null, costUsd: cost, model, error: null });
+      done({ reply: j['structured_output'] ?? j['result'] ?? null, costUsd: cost, model, error: null, tokens, costReported });
     });
     child.stdin.end(prompt, 'utf8');
   });

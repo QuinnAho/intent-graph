@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { InferProposal } from '@intentgraph/shared/schemas';
 
-import type { ClaudeCallResult } from '../src/drift/claude-cli.js';
+import type { ModelCallResult } from '../src/drift/port.js';
 import { filterPlans, inferMain, parseInferArgs } from '../src/infer/cli.js';
 import { anchorCovers, isSourceFolder, planFolders } from '../src/infer/folders.js';
 import { buildFolderInput, digestFile, leadingComment, readFolder, scrubPaths } from '../src/infer/gather.js';
@@ -44,12 +44,14 @@ function good(anchors: string[], over: Partial<InferProposal> = {}): InferPropos
   return { title: 'Jobs run in the order they arrive', body: 'A list keeps arrival order and a worker takes the first.', anchors, belongs_under: null, restates: null, confidence: 'inferred', ...over };
 }
 
-function reply(proposals: unknown[], costUsd = 0.001): ClaudeCallResult {
-  return { reply: { proposals }, costUsd, seconds: 1, model: 'stand-in', error: null };
+const META = { provider: 'stand-in', tokens: { input: null, output: null }, costSource: 'reported' } as const;
+
+function reply(proposals: unknown[], costUsd = 0.001): ModelCallResult {
+  return { reply: { proposals }, costUsd, seconds: 1, model: 'stand-in', error: null, ...META };
 }
 
 /** A stand-in for the model: counts calls and keeps every prompt. */
-function stub(make: (prompt: string, folder: string) => ClaudeCallResult): InferCall & { calls: string[] } {
+function stub(make: (prompt: string, folder: string) => ModelCallResult): InferCall & { calls: string[] } {
   const calls: string[] = [];
   const fn = ((prompt: string, folder: string) => {
     calls.push(prompt);
@@ -303,7 +305,7 @@ describe('runInfer', () => {
     let n = 0;
     const call = stub(() => {
       n += 1;
-      return n === 1 ? { reply: null, costUsd: 0.002, seconds: 1, model: null, error: 'judge error (exit 1)' } : { reply: 'sorry, no json', costUsd: 0.002, seconds: 1, model: 'x', error: null };
+      return n === 1 ? { reply: null, costUsd: 0.002, seconds: 1, model: null, error: 'judge error (exit 1)', ...META } : { reply: 'sorry, no json', costUsd: 0.002, seconds: 1, model: 'x', error: null, ...META };
     });
     const r = await make(call, memoryCache());
     expect(r.folders.map((f) => f.status)).toEqual(['error', 'error']);
@@ -333,14 +335,14 @@ describe('runInfer', () => {
     const spent = stub(() => bad);
     await runInfer({ root: WS, plans: [plans[0]!], declared, call: spent, cache: memoryCache(), tuning: { ...TUNING, runBudgetUsd: 0.005 } });
     expect(spent.calls).toHaveLength(1);
-    const failed = stub(() => ({ reply: null, costUsd: 0, seconds: 1, model: null, error: 'boom' }));
+    const failed = stub(() => ({ reply: null, costUsd: 0, seconds: 1, model: null, error: 'boom', ...META }));
     await runInfer({ root: WS, plans: [plans[0]!], declared, call: failed, cache: memoryCache(), tuning: TUNING });
     expect(failed.calls).toHaveLength(1);
   });
 
   it('does not cache a failed folder', async () => {
     const cache = memoryCache();
-    await make(stub(() => ({ reply: null, costUsd: 0, seconds: 1, model: null, error: 'boom' })), cache);
+    await make(stub(() => ({ reply: null, costUsd: 0, seconds: 1, model: null, error: 'boom', ...META })), cache);
     expect(cache.entries.size).toBe(0);
   });
 
