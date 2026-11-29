@@ -106,29 +106,6 @@ export function closeLegend(): void {
   if (inside) window.setTimeout(() => legendButton()?.focus(), 0);
 }
 
-// opens by itself once. storage can be missing or throw, then it opens every time, which is safe.
-export function useLegendFirstVisit(): void {
-  useEffect(() => {
-    let seen = false;
-    try {
-      seen = window.localStorage.getItem(GLANCE_TUNING.legendSeenKey) !== null;
-      if (!seen) window.localStorage.setItem(GLANCE_TUNING.legendSeenKey, '1');
-    } catch {
-      seen = false;
-    }
-    // a narrow window starts with the graph. the flag stays unset so a wide window still opens it once.
-    if (!seen && isNarrow()) {
-      try {
-        window.localStorage.removeItem(GLANCE_TUNING.legendSeenKey);
-      } catch {
-        // storage missing, nothing to undo
-      }
-      return;
-    }
-    if (!seen) useUiStore.getState().setLegendOpen(true);
-  }, []);
-}
-
 export function Legend(): JSX.Element | null {
   const open = useUiStore((s) => s.legendOpen);
   const ref = useRef<HTMLElement>(null);

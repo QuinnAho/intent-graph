@@ -53,6 +53,14 @@ export const NO_CHECKS_WORDS = 'no checks linked yet';
 /** the same in a compact bar, the group's title says the rest */
 export const NO_CHECKS_SHORT = 'no checks yet';
 
+/** the words beside the "?" until the legend was opened once, at every width. a compact bar gets one word, the title has the rest. */
+export const LEGEND_WORDS = 'what the marks mean';
+export const LEGEND_WORDS_SHORT = 'marks';
+export function legendWords(openedOnce: boolean, compact: boolean): string | null {
+  if (openedOnce) return null;
+  return compact ? LEGEND_WORDS_SHORT : LEGEND_WORDS;
+}
+
 const SPEC_SET: ReadonlySet<string> = new Set(SPEC_STATES);
 const CHECK_SET: ReadonlySet<string> = new Set(CHECK_STATES);
 const VERDICTS: ReadonlySet<string> = new Set(['drift', 'unclear', 'aligned']);

@@ -2,6 +2,8 @@
 import type { Node } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
+import { useUiStore } from '../src/store/ui-slice.js';
+
 import {
   GLANCE_STATES,
   countLabel,
@@ -13,6 +15,7 @@ import {
   nextInState,
   nodesInState,
   statesOf,
+  legendWords,
 } from '../src/app/glance-model.js';
 
 const node = (id: string, type: string, data: Record<string, unknown> = {}, selected = false): Node => ({
@@ -161,5 +164,30 @@ describe('legendKinds', () => {
     const k = legendKinds(all, graph);
     expect(k).not.toContain('counterexample');
     expect(k).not.toContain('task');
+  });
+});
+
+describe('legendWords', () => {
+  it('names the legend at every width until it was opened once', () => {
+    expect(legendWords(false, false)).toBe('what the marks mean');
+    expect(legendWords(false, true)).toBe('marks');
+  });
+  it('is gone for good once the legend was opened', () => {
+    expect(legendWords(true, false)).toBeNull();
+    expect(legendWords(true, true)).toBeNull();
+  });
+});
+
+describe('the legend state', () => {
+  it('starts closed, is marked opened once by a hand open and stays marked after a close', () => {
+    const ui = useUiStore;
+    expect(ui.getState().legendOpen).toBe(false);
+    expect(ui.getState().legendOpenedOnce).toBe(false);
+    ui.getState().setLegendOpen(true);
+    expect(ui.getState().legendOpen).toBe(true);
+    expect(ui.getState().legendOpenedOnce).toBe(true);
+    ui.getState().setLegendOpen(false);
+    expect(ui.getState().legendOpen).toBe(false);
+    expect(ui.getState().legendOpenedOnce).toBe(true);
   });
 });

@@ -14,7 +14,7 @@ import { problemsLabel, useProblemsStore } from '../store/problems.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { BAR, COUNT_BUTTON, GROUP, GROUP_HEAD, GROUP_LABEL } from './bar-styles.js';
 import { selectNextIn } from './glance-actions.js';
-import { CHECK_STATES, DRIFT_STATES, GROUP_TITLES, NO_CHECKS_SHORT, NO_CHECKS_WORDS, SPEC_STATES, countLabel, countTitle, glanceCounts, shownStates, type GlanceState } from './glance-model.js';
+import { CHECK_STATES, DRIFT_STATES, GROUP_TITLES, NO_CHECKS_SHORT, NO_CHECKS_WORDS, SPEC_STATES, countLabel, countTitle, glanceCounts, legendWords, shownStates, type GlanceState } from './glance-model.js';
 import { GLANCE_TUNING } from './glance-tuning.js';
 import { InferredCount } from './InferredCount.js';
 
@@ -138,14 +138,12 @@ function Place(props: { compact: boolean }): JSX.Element | null {
 
 const LIVE_DOT: CSSProperties = { width: '8px', height: '8px', borderRadius: '50%', background: '#3fb950', boxShadow: '0 0 0 3px rgba(63, 185, 80, 0.2)', flexShrink: 0 };
 
-export const LEGEND_BUTTON_WORDS = 'what the marks mean';
-
 export function LegendButton(): JSX.Element {
   const open = useUiStore((s) => s.legendOpen);
   const openedOnce = useUiStore((s) => s.legendOpenedOnce);
-  const narrow = useNarrowWindow();
-  // lane 17: under 700 px the legend does not open by itself, so the "?" says what it is until it was opened once
-  const words = narrow && !openedOnce;
+  const compact = useNarrowWindow(GLANCE_TUNING.compactBarPx);
+  // lane 17: the legend never opens by itself, so the "?" says what it is until it was opened once
+  const words = legendWords(openedOnce, compact);
   return (
     <button
       type="button"
@@ -159,7 +157,7 @@ export function LegendButton(): JSX.Element {
       onClick={() => useUiStore.getState().setLegendOpen(!open)}
     >
       <CircleHelp size={15} aria-hidden />
-      {words ? <span data-legend-words="">{LEGEND_BUTTON_WORDS}</span> : null}
+      {words ? <span data-legend-words="">{words}</span> : null}
     </button>
   );
 }
