@@ -374,7 +374,7 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 
 **Cost.** Steady checks: two sonnet agents at medium today, 138k and 111k tokens. The first one, on 2026-11-28, did not report. Model port builder: sonnet at medium, stalled, tokens not reported. Three research agents: sonnet at medium, 95k, 138k and 85k tokens, 6 to 8 minutes each.
 
-### 2026-11-29, 10:35 AM  The model port, verified and on day-2
+### 2026-11-29, 5:35 AM  The model port, verified and on day-2
 
 **What happened.** The owner said continue, so the board's next step ran: verify the model port, then merge it.
 
@@ -394,3 +394,27 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 - A spec file changed in a lane's worktree, saved from the editor panel with editing on. It broke one test in that lane's gate. The owner said revert it. A worktree used to try a build should be opened read-only unless editing is the point.
 
 **Cost.** Verifier: sonnet at medium, 135k tokens, 64 tool calls, 23 minutes. The live check: $0.0033.
+
+### 2026-11-29, 8:00 AM  Lane 17 verified and fixed, waits for a look
+
+**What happened.** The board's next steps after the model port: gate lane 17, verify it, one fix round, frames to the owner. And the end-of-day page.
+
+- Lane 17 merged `day-2` and passed its full gate. A fresh verifier ran 25 held-back checks against the running app: 20 passed. Text is 9.1 px at 1440, 700 and 480. Every pin grabs at 18 px or more. Accept draws in 437 to 628 ms. Its fails: the minimap sat on the foot line while the legend was open and cost about 3.5 ms per frame in pans, the first-visit legend covered 3 nodes of this repo at 1440, and the example's bar took 3 rows at 480.
+- The owner's two calls: the minimap goes off behind a switch until the code block has its own layout, and the legend no longer opens by itself. The "?" carries "what the marks mean" until it was opened once.
+- Fix round (`c29cea5`): both calls, the bar holds 2 rows at 480 ("marks" under 600 px, the full words in the title), and F again shows the foot line again. Older scripts follow the new legend at the same widths. Then the sheet (`202d3fb`): the body field starts at 96 px, so Save shows without a scroll.
+- An uncommitted spec edit in the lane's worktree, saved from the editor panel at 1:57 AM, broke one test of the gate. The owner said revert it.
+- The end-of-day page is published, private: what was built since night one, a diagram per piece, 29 frames, the calls.
+
+**Why it matters.** This repo's first view can be read at every width without zooming, and nothing lies over the graph on a first visit.
+
+**Evidence.** Gate on `dc32ef9`: `PASS all (123.8s) - 4 steps, 681 tests`, and all 11 end-to-end scripts on the head before it. After the fix round: `PASS all`, 688 tests, `e2e-readable` 5 of 5, `e2e-glance`, `e2e-fold` 3 of 3, `e2e-extension` PASS. On `202d3fb`: `PASS all (185.7s) - 4 steps, 688 tests`, `PASS e2e-readable (132.6s)`. The new Save check failed with the old 180 px body (Save at 816.5, the sheet ends at 788) and passes with 96. Verifier report: `.runs/day-3/verifier/readable.md` (not in git).
+
+**Not verified.** The fix round had no second verifier. `e2e-readable` ran once after the Save check was added. Nobody has used lane 17 by hand. `e2e-nested` passed on the lane in 6 of 7 runs today, the fail was its timing bound (see Known on the [[Board]]).
+
+**Lessons.**
+
+- Run log and Devlog times this morning were first written in UTC, which the run folders use. The machine is UTC-5. Read the clock before writing a time.
+- The flaky test failed 4 of 6 full gates, not the 2 of 4 written at 5:35 AM. Count every gate of the day, not only one lane's.
+- Comparing a timing across lanes only holds on the same machine state. Alternating runs of both heads showed lane 17 costs about 120 ms, where the old numbers suggested 500.
+
+**Cost.** Lane 17 verifier: sonnet at medium, 222k tokens, 38 minutes. Fix round: sonnet at medium, 163k tokens, 66 minutes. Page draft: sonnet at medium, 181k tokens, 7 minutes.

@@ -15,28 +15,31 @@ The owner on 2026-11-27, in the evening, paraphrased: this should be a tool for 
 
 | Lane | What | Status |
 |---|---|---|
-| 17 a first view you can read | A floor under the page's own fit so text stays 9 px or more, a minimap, plain words in the bar, bigger pin areas, a sheet in a narrow window. From the walk and the research of 2026-11-28. Held-back checks are written (`.runs/night-2/held-out/readable.md`, not in git) | in work since 2026-11-28, see [[readable]] |
+| 17 a first view you can read | A floor under the page's own fit so text stays 9 px or more, plain words in the bar, bigger pin areas, a sheet in a narrow window. The minimap is off behind a switch and the legend no longer opens by itself (the owner, 2026-11-29) | gated, verified (20 of 25), fixed at `202d3fb`. Waits for the owner's look at its frames, see [[readable]] |
 | 18 steady boxes | Opening a fold or an intent moves only what it must. Keep every other box where it was and push apart what overlaps, from the research of 2026-11-28 | after 17, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
 | 14 agents on the graph | Which lane or agent is changing which code, and which intents that touches. First read from git worktrees and the run log, with no install. Live detail from editor hooks later, and a hook needs the owner's yes | the first half (the data) is on `main`, see the [[Devlog]]. The second half, drawing it, comes after lane 17, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). The data holds the time of a lane's newest change only, so "since when" needs one more field |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 |
 
-### Handoff (2026-11-29, about 4 AM)
+### Handoff (2026-11-29, about 8 AM)
 
-Done: steady checks on `day-2` (merge `08eb8ec`), then `main` moved to `day-2` after a full clean gate: `PASS all`, 624 tests, and all 10 end-to-end scripts in one pass. Harness research, the owner's pick and ADR 0033. Step 1 built. See the [[Devlog]].
+Done since 4 AM, see the [[Devlog]]:
 
-Nothing is running. In the worktrees, waiting:
+- The model port is verified (14 of 15, the fail fixed) and on `day-2` at `fd2bf5b`, pushed. A live default run passed for $0.0033.
+- The slow git-backed tests in `live-activity.test.ts` got a 30 s budget (`8875c7a`). They had failed 4 of 6 full gate runs that morning.
+- Lane 17 merged `day-2`, passed its full gate, a verifier (20 of 25), a fix round on the owner's two calls (`c29cea5`), and a sheet fix (`202d3fb`): `PASS all`, 688 tests.
+- The end-of-day page the owner asked for is published (private, link in the owner's notes).
 
-- `model-port` (`.wt/model-port`), green at `cc10db7`, not verified.
-- Lane 17, `readable` (`.wt/readable`), built at `e1271cd` on top of lane 13, not gated or verified. Faults seen in its frames before any verifier: the minimap is a black box with a speck on this repo (the code block is about 18700 by 16500 px), and at 480 px the sheet cuts off the Save row. `e2e-nested` failed 2 of 3 on this branch before steady checks.
+Nothing is running. Waiting in the worktrees:
+
+- Lane 17, `readable` (`.wt/readable`) at `202d3fb`, pushed. Not merged: it waits for the owner's look at its frames (call A on the page). `e2e-readable` ran once after the last commit, 5 of 5 before it.
 
 Next, in order:
 
-1. Verify `model-port`: a fresh verifier (sonnet, medium) with `.runs/day-3/held-out/model-port.md`. Check 16 is one live default run by the orchestrator, a few cents. Then merge into `day-2` and `main`.
-2. Lane 17: merge `day-2` into `readable`, run `e2e-nested` five times there (a fail is a real fault between lanes 13 and 17), gate it (verify, the 10 scripts and `e2e-readable`), a verifier with `.runs/night-2/held-out/readable.md`, one fix round with the minimap and the sheet. Frames to the owner, then merge.
-3. The owner asked for an end-of-day page: what was built, how each piece works with a diagram each, the frames, the open calls. Make it once 1 and 2 are in.
-4. Then lane 18 ([[steady-boxes]]) and the second half of lane 14 ([[agents-view]]) side by side, then lane 15. Frames of lane 13's merged state are still to take (`node tools/e2e-nested.mjs --frames`). Extension leftovers: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
+1. On the owner's yes to lane 17: `e2e-readable` five times on `202d3fb`, merge `readable` into `day-2`, then the full gate on `day-2` (verify, the 10 scripts and `e2e-readable`).
+2. On the owner's word naming `main`: move `main` to `day-2` and push. Auto mode blocks that push otherwise.
+3. Then lane 18 ([[steady-boxes]]) and the second half of lane 14 ([[agents-view]]) side by side, then lane 15. Frames of lane 13's merged state are still to take (`node tools/e2e-nested.mjs --frames`). Extension leftovers: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
 
-Open for the owner: calls 3, 4 and 8 to 13 below. Call 3 unblocks the most. Also whether to prune the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, and now `steady-checks`).
+Open for the owner: lane 17's look, moving `main`, pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`), and calls 3, 4 and 8 to 13 below. Call 3 unblocks the most.
 
 The run log of the day is `.runs/day-3/log.jsonl`.
 
@@ -115,7 +118,9 @@ Lane 9 (the inference script, `node tools/infer.mjs`) and lane 10 (the proposals
 - Proposals do not open to show the code they cite. Lane 15 is where that belongs.
 - In a browser tab a click on a code row selects the code node, and the side panel of the intent closes without a word.
 - The frames in the lane 13 folder were taken before its fix round. Frames of the merged state are still to take.
-- `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite on a busy machine. On 2026-11-29, with the CPU at 100 percent from programs outside the project, it failed 2 of 4 full runs. Its slowest case took 6.8 to 7.3 s. It passes 22 of 22 alone. It needs a wait on state or its own time budget.
+- `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite on a busy machine. On 2026-11-29, with the CPU at 100 percent from programs outside the project, it failed 4 of 6 full runs. Its slowest case took 6.8 to 7.3 s. The reader tests now have a 30 s budget (`8875c7a`), and that case passed at 6.3 s since.
+- `e2e-nested` times "click to settled" on a copy of this repo against 1500 ms. On a pegged CPU on 2026-11-29 it measured 1236 to 1390 ms without lane 17 and 1376 to 1474 with it, alternating runs. Quiet it was about 830. Lane 17 costs about 120 ms, and the bound fails now and then on a busy machine.
+- `e2e-fold`'s repo block opens the legend with the "?" before its F, to keep the geometry it had when the legend opened by itself. Without it, an unfold pushes part of the graph out of view, which is lane 18's work.
 - A model provider that never answers costs the full timeout on every call: 120 s each, 873 s for the 7 seeded calls. A run could stop after a few timeouts in a row.
 - `Enter` on a code row once failed to select its code. `e2e-nested` now waits for the focus first. A one-frame selection flicker in the page is suspected, not proven.
 
