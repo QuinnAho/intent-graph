@@ -2,7 +2,7 @@
 lane: agents-view
 branch: agents-view
 worktree: .wt/agents-view
-status: ready, starts after lanes 13 and 17 are merged
+status: in work since 2026-12-06
 go: owner, 2026-11-27
 ---
 # Lane 14, second half: who is working on what, on the page
@@ -65,7 +65,16 @@ Part E, polish:
 20. A new `tools/e2e-agents-view.mjs` in the style of `e2e-agents.mjs` and `e2e-fold.mjs`: no lane, one active lane with a file an intent is bound to, the marks on the file node, the intent and the code row, the list's numbers against `/graph.json`, pick and clear, two lanes on one file, active to idle, commit, removal, six empty worktrees folded, a long task, read only.
 21. Frames under `.runs/frames-lane14/`: the example with one lane at work, the list open, a lane picked, two lanes on one node up close, an open intent with a marked row, this repo read-only at 1440 by 900 with the list open, and the list at 480 px.
 
+## Seams
+
+- A lane is a row of `agents` in `/graph.json`. The page keeps nothing about a lane but which one is picked.
+- The counts and the rows come from one pure model file beside `glance-model.ts`. The list is one component and the mark is one component. Taking out the group, the list and the mark takes the feature out.
+- Its numbers (how often "3 min ago" is refreshed, where a task is cut) are one block of tuning data in a file of its own.
+- Editor hooks later would change where `agents` comes from, not what is drawn. Lane 15 adds to a row, it does not replace the list.
+
 ## Files the builder may touch
+
+Lane 18 changes the layout at the same time. Leave these to it: `src/graph/layout/**`, `src/graph/fold-model.ts`, `src/graph/nest-model.ts`, `src/graph/view-tuning.ts`, and in `graph-json-loader.ts` the functions `applyLayout()`, `refold()` and what they call. New tuning data goes in a new file.
 
 - `packages/webview/src/app/**`, `src/graph/**`, `src/store/**`, `src/styles/**`
 - `packages/webview/src/transport/graph-json-loader.ts`, `graph-merge.ts`, `live-source.ts`

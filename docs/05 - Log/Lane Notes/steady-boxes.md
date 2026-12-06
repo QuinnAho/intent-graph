@@ -2,7 +2,7 @@
 lane: steady-boxes
 branch: steady-boxes
 worktree: .wt/steady-boxes
-status: ready, starts after lane 17 is merged
+status: in work since 2026-12-06
 go: owner, 2026-11-28 (polish and UX passes)
 ---
 # Lane 18: opening one thing moves only what it must
@@ -40,6 +40,13 @@ Paths under `W/` are `packages/webview/src/`. Names are given, not line numbers.
 12. **Measure and print, in the scripts**: for the unfold of the largest concept and for one open intent on the repo copy, how many other top-level boxes moved and by how far at most. Assert: no box above or to the left of the toggled one moves at all, and no box moves in two directions.
 13. `tools/e2e-fold.mjs` and `tools/e2e-nested.mjs` gain the steps of 12, the order test of 5 (open A then B equals open B then A, within 1 px), and close-all-gives-home. `tools/e2e-wires.mjs`: its unfolded count is still printed. No assertion goes away.
 14. Frames under `.runs/frames-lane18/`: this repo before and after unfolding the largest concept, at the same zoom and the same view, as a pair, and the example with two intents open.
+
+## Seams
+
+- Home is data: one kept layout per block, the content of the layout cache.
+- The push is one pure function in one file under `graph/layout/`: home boxes and current sizes in, positions out. No React and no store. A tidy action or an animated move would wrap or replace that file.
+- The numbers (the 64 px gap, 8 rows before a second column) are rows in `view-tuning.ts`.
+- One switch in `view-tuning.ts` gives back the full layout on every toggle, as it was before the lane. The scripts run with the lane's behaviour on.
 
 ## Files the builder may touch
 
