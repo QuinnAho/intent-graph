@@ -1,0 +1,59 @@
+---
+updated: 2026-12-06
+---
+# Known
+
+Faults and limits that are known and still open. Moved out of the [[Board]] on 2026-12-06 to keep it short. Open this note when a task touches the page, the scripts or the server. Delete a line in the same turn it is fixed.
+
+## The spec and the data
+
+- A spec file can hold one relation today, `parent`. Connecting, disconnecting and moving a node all write that one field. Other relations (constrains, supersedes, depends on) would need a change to the spec format first.
+- A spec file with no `parent` key at all is not a node (ADR 0009 requires the key), so it cannot be given a parent from the canvas.
+- The new-intent form lists nine raw kind names. See call 4 on the [[Board]].
+- Anchors are parsed twice: `packages/skill/src/parser/spec-md/anchors.ts` and inside `packages/skill/src/drift/`. One of them should go.
+- The settled list under `.runs/infer` keeps its "accepted" entries after an undo. Harmless: an accepted proposal is hidden only while its intent file exists.
+- `claudemap/` is an empty link to the fork source. Nothing can be lifted until it is restored.
+- The ESLint guard and the two edit hooks still enforce the AgentRunner rule from the May plan. Harmless, but tied to parked code.
+
+## The drift check and the model port
+
+- The drift judge answers "unclear" on about a third of real commits, mostly when a large diff is cut at 12k characters.
+- The drift report is found by a 400 ms poll, not by a file watcher.
+- A model provider that never answers costs the full timeout on every call: 120 s each, 873 s for the 7 seeded calls. A run could stop after a few timeouts in a row.
+
+## The live server
+
+- The run log reader takes the last 1 MB of a log. One line longer than that makes a lane's role, model, effort and task fall back to none, and the branch name is shown.
+- What a real git leaves behind when it is killed at the 3 second limit in the middle of a write is not tested. With a slow fake git: no process and no lock file left.
+- The live server picks a new port each run, and the page remembers "legend closed" per address. So the legend very likely opens again on every start. Reasoned, not yet seen by running it twice. A stable address per workspace would fix it.
+
+## The page
+
+- Two constraint wires cross each other on this repo's first view. One pin per node gives the layout nothing to order them by.
+- ELK layout runs on the main thread today (see [[Code Map]]).
+- An inferred node shows no key hint until it is selected.
+- The group names in the bar ("Spec", "Checks", "Drift") show only in a wide window.
+- Unfolding one concept lays out the whole graph again, so the other concepts move and part of the graph leaves the view. The unfolded concept's header stays put. F fits again. Lane 18 is the fix.
+- Unfolding the largest concept of this repo (16 proposals) takes 1.0 to 1.2 s: about 0.5 s of layout, the rest is drawing. A layout cache was tried and did not help.
+- The first view starts readable at zoom 0.7 and shows part of this repo's graph. The code files lie outside it at every width, and F shows all at a zoom too small to read in a narrow panel. Levels of detail (ADR 0031, step 7) or a layout that stacks would help.
+- The minimap is off by a switch (`OVERVIEW_TUNING`). On this repo it showed a near empty box, because the code block is about 9 times wider than the spec block. It can come back once the code block has its own layout.
+- The code block lies below the spec block and outside the first view, on the example too. A row of an open intent leads there, nothing else on the first view says it exists. Seen by the walk and by the lane 13 verifier.
+- Proposals do not open to show the code they cite. Lane 15 is where that belongs.
+- In a browser tab a click on a code row selects the code node, and the side panel of the intent closes without a word.
+- `Enter` on a code row once failed to select its code. `e2e-nested` now waits for the focus first. A one-frame selection flicker in the page is suspected, not proven.
+
+## The editor panel
+
+- While the page has the focus, VS Code's own shortcuts (Ctrl+P, Ctrl+Shift+P, Ctrl+B) do not fire, and Esc does not give the focus back. A click on the code, a tab or the explorer does. The page's own keys work. Seen by the lane 16 verifier.
+- The page stays dark when the editor is light. The theme is not passed in yet.
+- The panel's messages for a missing `node` and for a server that exits early are proven by unit tests only. The missing page case is proven end to end.
+- The two launcher files were tested through their script with no browser window.
+
+## The checks
+
+- On the calculator example the wires script draws 0 of 8 wires, because all of them run between the spec block and the code block. Its crossing check proves nothing there.
+- The third block of `e2e-wires` (40 proposals in one concept) has no wire coming into that concept, so its "0 crossings" proves little. The repo block with the real report is the real proof.
+- `e2e-fold`'s repo block opens the legend with the "?" before its F, to keep the geometry it had when the legend opened by itself. Without it, an unfold pushes part of the graph out of view, which is lane 18's work.
+- `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite on a busy machine. On 2026-11-29, with the CPU at 100 percent from programs outside the project, it failed 4 of 6 full runs. Its slowest case took 6.8 to 7.3 s. The reader tests now have a 30 s budget (`8875c7a`), and that case passed at 6.3 s since.
+- `e2e-nested` times "click to settled" on a copy of this repo against 1500 ms. On a pegged CPU on 2026-11-29 it measured 1236 to 1474 ms. Quiet it was about 830 before lane 17, and 1149 on 2026-12-06 (899 to 1628 over 5). The bound fails now and then on a busy machine.
+- A run that dies with "out of memory" or "no space left on device" is the dev machine, not the code. Both happened on the evening of 2026-11-27 while other programs were open.

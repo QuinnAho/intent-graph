@@ -436,3 +436,13 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 
 - A `node -e` script in double quotes ran every backtick in its text as a shell command. One of them started `e2e-nested --frames`, which rebuilt the page while `e2e-readable` used it. Write text with backticks through a file or a quoted heredoc, never inside a double-quoted shell string.
 - A script that finds the main checkout by going two folders up works only from a worktree. Look in the script's own folder first.
+
+### 2026-12-06, about 4 AM  Two lanes start, and the two scripts run their repo block everywhere
+
+**What happened.** `e2e-fold` and `e2e-nested` got the lookup `e2e-readable` has: the real inference report in the script's own folder first, then two folders up (`2721464`). Both now run their block on this repo in the main checkout. Then lane 18 (steady boxes) and the second half of lane 14 (the agents view) started side by side, each in its own worktree from `bb59fbd`. Their lane notes gained a seams section and the split of files between the two.
+
+**Why it matters.** The gate on the main checkout now proves what it says it proves. The 2026-11-29 failure of `e2e-nested` ("the title moved 482 px on open") came from five other runs sharing its page build: alone, the title moved 0 px.
+
+**Evidence.** Main checkout, alone, quiet machine: `PASS e2e-nested (94.4s)`, repo block with click to settled median 1149 ms of 899, 983, 1149, 1310, 1628. `PASS e2e-fold (52.1s)`, repo 66 proposals folded into 6 rows, unfold of the largest concept 783 to 1126 ms over 5. `PASS all (98s) - 4 steps, 688 tests`. Frames of lane 13's merged state: 11 under `.runs/frames-lane13` (not in git), two looked at by the orchestrator.
+
+**Notes.** The Board lost its finished items and its Known list moved to [[Known]], because the notes read at every start had grown past their budget.
