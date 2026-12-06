@@ -32,6 +32,8 @@ import { useUiStore } from '../store/ui-slice.js';
 import { mergeGraphUpdate } from './graph-merge.js';
 import { SPEC_KINDS } from './live-source.js';
 import { readProblems, useProblemsStore } from '../store/problems.js';
+import { readActivity, readAgents } from '../app/agents-model.js';
+import { useAgentsStore } from '../store/agents.js';
 
 // lane 17: the folder's name the server adds to graph.json, a last segment only
 export function readFolder(envelope: unknown): string | null {
@@ -71,6 +73,8 @@ interface GraphJsonNode {
   readonly code?: ReadonlyArray<Record<string, unknown>>;
   readonly path?: string;
   readonly line?: number;
+  // lane 14: the lanes at work on this node, read by readActivity()
+  readonly activity?: unknown;
 }
 
 interface GraphJsonEdge {
@@ -156,6 +160,7 @@ export async function loadGraphFromJson(opts: LoadGraphOptions = {}): Promise<vo
   // ELK populates positions in a second pass. This avoids a blank canvas
   // during the layout round-trip on large graphs.
   useGraphStore.getState().setGraph(nodes, edges);
+  useAgentsStore.getState().setAgents(readAgents(envelope), nodes);
 
   try {
     const positioned = await applyLayout(nodes, edges);
@@ -184,6 +189,8 @@ export async function applyGraphUpdate(envelope: GraphJsonEnvelope): Promise<boo
   const rowsMoved = foldShape(prev.nodes) !== foldShape(folded) || nestShape(prev.nodes) !== nestShape(folded);
   const placed = merged.needsLayout || rowsMoved ? await applyLayout(folded, edges) : keepBoxPlace(prev.nodes, folded);
   useGraphStore.getState().setGraph(placed, edges);
+  // lane 14: the lanes, after the nodes, so a kept pick reads the marks this update brought
+  useAgentsStore.getState().setAgents(readAgents(envelope), placed);
   return true;
 }
 
@@ -262,6 +269,8 @@ export function envelopeToReactFlow(envelope: GraphJsonEnvelope): {
     if (n.code !== undefined && n.code.length > 0) baseData['code'] = n.code;
     if (n.path !== undefined) baseData['path'] = n.path;
     if (n.line !== undefined) baseData['line'] = n.line;
+    const activity = readActivity(n.activity);
+    if (activity !== null) baseData['activity'] = activity;
     const node: Node = {
       id: n.id,
       type: n.kind,
