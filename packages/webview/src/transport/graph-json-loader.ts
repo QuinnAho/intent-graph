@@ -27,7 +27,7 @@ import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
 import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
 import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
-import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, keepRowTops, withRowTop, withoutFoldBox } from '../graph/fold-model.js';
+import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, keepHeldRows, withHeldRow, withoutFoldBox } from '../graph/fold-model.js';
 import { inferredOf } from '../app/inferred-model.js';
 import { applyNest, nestFootPx, nestOf, nestShape } from '../graph/nest-model.js';
 import { useUiStore } from '../store/ui-slice.js';
@@ -202,7 +202,7 @@ function foldShape(nodes: ReadonlyArray<Node>): string {
 // the root box is made again on every update, it keeps the place the layout gave it. so does a held fold row (lane 18)
 function keepBoxPlace(prev: ReadonlyArray<Node>, next: Node[]): Node[] {
   const old = prev.find((n) => n.type === FOLD_BOX_KIND);
-  const kept = keepRowTops(prev, next);
+  const kept = keepHeldRows(prev, next);
   if (!old) return kept;
   return kept.map((n) => (n.type === FOLD_BOX_KIND ? { ...n, position: old.position, ...(old.width !== undefined ? { width: old.width } : {}), ...(old.height !== undefined ? { height: old.height } : {}) } : n));
 }
@@ -378,7 +378,7 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
         delete open.height;
         return open;
       }
-      if (p.size) return { ...withRowTop(n, p.rowTop), position: p.position, width: p.size.width, height: p.size.height };
+      if (p.size) return { ...withHeldRow(n, p.heldRow), position: p.position, width: p.size.width, height: p.size.height };
       if (!isSpec(n)) return { ...n, position: p.position };
       // a node that was open had its height from the layout, closed it takes its own height again
       const closed: Node = { ...n, position: p.position, width: sizeOf(n).width };

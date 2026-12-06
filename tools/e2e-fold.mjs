@@ -317,8 +317,10 @@ async function rowStays(p, key, what, kids = []) {
   const r2 = await clickAndWait('false');
   if (r2?.open !== 'false') await fail(`${what}: a second click on the same spot ${at.x},${at.y} did not fold ${key}, the row is at ${Math.round(r1.x)},${Math.round(r1.y)}`);
   const foldMove = Math.round(Math.hypot(r2.x - r1.x, r2.y - r1.y));
-  if (unfoldMove > ANCHOR_PX || foldMove > ANCHOR_PX) await fail(`${what}: the row of ${key} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, limit ${ANCHOR_PX}: ${JSON.stringify({ r0, r1, r2 })}`);
-  return `row ${key} at ${Math.round(r0.x)},${Math.round(r0.y)} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, two clicks at ${at.x},${at.y}${below === null ? '' : `, proposals from ${below} px below it`}`;
+  // a row that grows past the window's edge makes a scripted click scroll the pane, so its width counts too
+  const grew = Math.round(Math.abs(r1.w - r0.w));
+  if (unfoldMove > ANCHOR_PX || foldMove > ANCHOR_PX || grew > ANCHOR_PX) await fail(`${what}: the row of ${key} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, its width changed ${grew} px, limit ${ANCHOR_PX}: ${JSON.stringify({ r0, r1, r2 })}`);
+  return `row ${key} at ${Math.round(r0.x)},${Math.round(r0.y)} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, width ${Math.round(r0.w)} changed ${grew} px, two clicks at ${at.x},${at.y}${below === null ? '' : `, proposals from ${below} px below it`}`;
 }
 
 try {

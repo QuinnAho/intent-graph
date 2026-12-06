@@ -88,17 +88,17 @@ describe('steadyLayout', () => {
     const nodes = [...declared, n('p1', 'c'), n('p2', 'c'), n('p3', 'c')];
     const out = steadyLayout({ nodes, home: folded, sizeOf, footOf, rowOf }, t);
     show('c unfolded, held row', out);
-    // the row stays at 234. proposals from 234 + 36 + 10 = 280: p1 280, p2 280 + 40 + 10 = 330, p3 in the second column at 160
+    // the row stays at 234 and 150 wide, c's width at home. proposals from 234 + 36 + 10 = 280: p1 280, p2 280 + 40 + 10 = 330, p3 in the second column at 160
     expect(out.get('p1')!.position).toEqual({ x: 40, y: 280 });
     expect(out.get('p2')!.position).toEqual({ x: 40, y: 330 });
     expect(out.get('p3')!.position).toEqual({ x: 160, y: 280 });
     // c: 270 wide as before, foot 370 + 10 = 380 tall with no row under it. d at 30 + 380 + 64 = 474
-    expect(out.get('c')).toEqual({ position: { x: 30, y: 30 }, size: { width: 270, height: 380 }, rowTop: 234 });
+    expect(out.get('c')).toEqual({ position: { x: 30, y: 30 }, size: { width: 270, height: 380 }, heldRow: { top: 234, width: 150 } });
     expect(out.get('d')!.position).toEqual({ x: 30, y: 474 });
     // i1 opens by 30: i2 goes to 214, its foot 254, so the row goes just under it to 264 and the proposals to 264 + 46 = 310
     const both = steadyLayout({ nodes, home: folded, sizeOf, footOf: (m) => (m.id === 'i1' ? 30 : footOf(m)), rowOf }, t);
     show('c unfolded, i1 open, held row', both);
-    expect(both.get('c')!.rowTop).toBe(264);
+    expect(both.get('c')!.heldRow).toEqual({ top: 264, width: 150 });
     expect(both.get('p1')!.position).toEqual({ x: 40, y: 310 });
   });
 
@@ -109,7 +109,7 @@ describe('steadyLayout', () => {
     show('e unfolded, held row', out);
     expect(out.get('p1')!.position).toEqual({ x: 40, y: 106 });
     // e: right 140 + 10 = 150 wide, foot 146 + 10 = 156 tall
-    expect(out.get('e')).toEqual({ position: { x: 30, y: 30 }, size: { width: 150, height: 156 }, rowTop: 60 });
+    expect(out.get('e')).toEqual({ position: { x: 30, y: 30 }, size: { width: 150, height: 156 }, heldRow: { top: 60, width: 120 } });
   });
 
   it('the same open set gives the same places, whatever came first', () => {

@@ -5,7 +5,7 @@
 
 import type { Node } from '@xyflow/react';
 
-import type { Placement } from './nested.js';
+import type { HeldRow, Placement } from './nested.js';
 import { pushApart } from './push-apart.js';
 
 export interface HomePlace {
@@ -67,8 +67,8 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
   const out = new Map<string, Placement>();
   const sizes = new Map<string, { width: number; height: number }>();
   const nowSize = (m: Node): { width: number; height: number } => sizes.get(m.id) ?? sizeOf(m);
-  // where a held fold row stands inside its box, for the boxes whose proposals show
-  const rowTops = new Map<string, number>();
+  // where a held fold row stands inside its box and how wide, for the boxes whose proposals show
+  const heldRows = new Map<string, HeldRow>();
 
   const level = (members: ReadonlyArray<Node>, nested: boolean, depth: number, parent?: Node): void => {
     // children first, so each member knows its size now
@@ -83,7 +83,7 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
       }
       level(kids, true, depth + 1, m);
       // a held row is no longer at the foot, the proposals below it are
-      const held = rowTops.has(m.id) ? (input.rowOf?.(m) ?? 0) : 0;
+      const held = heldRows.has(m.id) ? (input.rowOf?.(m) ?? 0) : 0;
       let right = 0;
       let bottom = 0;
       for (const k of kids) {
@@ -136,21 +136,21 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
       const p = pushed.get(m.id);
       if (!p) continue;
       const size = sizes.get(m.id);
-      const rowTop = rowTops.get(m.id);
-      out.set(m.id, size ? { position: p, size, ...(rowTop !== undefined ? { rowTop } : {}) } : { position: p });
+      const heldRow = heldRows.get(m.id);
+      out.set(m.id, size ? { position: p, size, ...(heldRow ? { heldRow } : {}) } : { position: p });
       bottom = Math.max(bottom, p.y + nowSize(m).height);
     }
     if (fresh.length === 0 || beside) return;
 
     // inside a concept: below the declared children, so they push nothing in their own level. with a held
-    // row: the row stays where it stood at home, or just under the declared children when they grew past it
+    // row: the row stays where it stood at home and as wide, or just under the declared children when they grew past it
     const row = parent ? (input.rowOf?.(parent) ?? 0) : 0;
-    const homeHeight = parent ? home.get(parent.id)?.size.height : undefined;
+    const homeSize = parent ? home.get(parent.id)?.size : undefined;
     let y0 = atHome.length > 0 ? bottom + t.bandGap : t.edgePad + (nested ? t.groupHeader : 0);
-    if (parent && row > 0 && homeHeight !== undefined) {
-      const rowTop = Math.max(homeHeight - footOf(parent), atHome.length > 0 ? bottom + t.groupPad : 0);
-      rowTops.set(parent.id, rowTop);
-      y0 = rowTop + row + t.rowGapPx;
+    if (parent && row > 0 && homeSize !== undefined) {
+      const top = Math.max(homeSize.height - footOf(parent), atHome.length > 0 ? bottom + t.groupPad : 0);
+      heldRows.set(parent.id, { top, width: homeSize.width });
+      y0 = top + row + t.rowGapPx;
     }
     for (const [id, position] of stack(t.edgePad + (nested ? t.groupPad : 0), y0)) {
       const size = sizes.get(id);

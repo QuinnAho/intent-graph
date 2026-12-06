@@ -7,6 +7,7 @@
 import type { Node } from '@xyflow/react';
 
 import { inferredOf } from '../app/inferred-model.js';
+import type { HeldRow } from './layout/nested.js';
 
 export const FOLD_BOX_ID = 'inferred-fold:root';
 export const FOLD_BOX_KIND = 'inferred_fold';
@@ -16,8 +17,8 @@ export interface FoldInfo {
   readonly key: string;
   readonly count: number;
   readonly open: boolean;
-  /** lane 18: where the row stands inside its concept while open, set by the layout. absent, it stands at the foot */
-  readonly rowTop?: number;
+  /** lane 18: where the row stands inside its concept while open and the box width it keeps, set by the layout. absent, it stands at the foot */
+  readonly heldRow?: HeldRow;
 }
 
 export const isFoldBox = (n: Pick<Node, 'id'>): boolean => n.id === FOLD_BOX_ID;
@@ -102,20 +103,20 @@ export function applyFold(nodes: ReadonlyArray<Node>, unfolded: ReadonlySet<stri
   return out;
 }
 
-/** the node with its fold row held at rowTop, or back at its foot when rowTop is undefined */
-export function withRowTop(n: Node, rowTop: number | undefined): Node {
+/** the node with its fold row held, or back at its foot when heldRow is undefined */
+export function withHeldRow(n: Node, heldRow: HeldRow | undefined): Node {
   const fold = foldOf(n);
-  if (!fold || fold.rowTop === rowTop) return n;
+  if (!fold || (fold.heldRow?.top === heldRow?.top && fold.heldRow?.width === heldRow?.width)) return n;
   const next: { -readonly [K in keyof FoldInfo]: FoldInfo[K] } = { ...fold };
-  if (rowTop === undefined) delete next.rowTop;
-  else next.rowTop = rowTop;
+  if (heldRow === undefined) delete next.heldRow;
+  else next.heldRow = heldRow;
   return { ...n, data: { ...(n.data as Record<string, unknown>), fold: next } };
 }
 
 /** a live update that lays nothing out keeps every open fold row where the layout held it, as it keeps the boxes */
-export function keepRowTops(prev: ReadonlyArray<Node>, next: ReadonlyArray<Node>): Node[] {
-  const held = new Map(prev.map((n) => [n.id, foldOf(n)?.rowTop]));
-  return next.map((n) => (foldOf(n)?.open === true ? withRowTop(n, held.get(n.id)) : n));
+export function keepHeldRows(prev: ReadonlyArray<Node>, next: ReadonlyArray<Node>): Node[] {
+  const held = new Map(prev.map((n) => [n.id, foldOf(n)?.heldRow]));
+  return next.map((n) => (foldOf(n)?.open === true ? withHeldRow(n, held.get(n.id)) : n));
 }
 
 /** the fold to open so this node is shown, or null when it is shown already or is not a proposal */
