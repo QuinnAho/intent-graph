@@ -2,7 +2,7 @@
 import type { Node } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
-import { FOLD_BOX_ID, applyFold, foldCounts, foldKeyOf, foldRowLabel, foldToOpen, foldOf, withRowTop, withoutFoldBox } from '../src/graph/fold-model.js';
+import { FOLD_BOX_ID, applyFold, foldCounts, foldKeyOf, foldRowLabel, foldToOpen, foldOf, keepRowTops, withRowTop, withoutFoldBox } from '../src/graph/fold-model.js';
 import { layoutNested } from '../src/graph/layout/nested.js';
 import { shouldRefit } from '../src/graph/fit-model.js';
 
@@ -152,5 +152,18 @@ describe('withRowTop', () => {
     expect(withRowTop(c, undefined)).toBe(c);
     const plain = n('i9');
     expect(withRowTop(plain, 10)).toBe(plain);
+  });
+});
+
+describe('keepRowTops', () => {
+  it('a live update keeps the held row of an open fold, and holds none on a closed one', () => {
+    const before = applyFold(graph(), new Set(['c1', 'c2'])).map((x) => (x.id === 'c1' ? withRowTop(x, 234) : x.id === 'c2' ? withRowTop(x, 90) : x));
+    // the server's nodes carry no row top. c2 was closed by the time the update came
+    const next = applyFold(graph(), new Set(['c1']));
+    const kept = keepRowTops(before, next);
+    console.warn(`kept c1 ${JSON.stringify(foldOf(kept.find((x) => x.id === 'c1')))}, c2 ${JSON.stringify(foldOf(kept.find((x) => x.id === 'c2')))}`);
+    expect(foldOf(kept.find((x) => x.id === 'c1'))).toEqual({ key: 'c1', count: 2, open: true, rowTop: 234 });
+    expect(foldOf(kept.find((x) => x.id === 'c2'))).toEqual({ key: 'c2', count: 1, open: false });
+    expect(kept.find((x) => x.id === 'i1')).toBe(next.find((x) => x.id === 'i1'));
   });
 });

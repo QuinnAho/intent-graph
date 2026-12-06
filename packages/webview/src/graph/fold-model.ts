@@ -112,6 +112,12 @@ export function withRowTop(n: Node, rowTop: number | undefined): Node {
   return { ...n, data: { ...(n.data as Record<string, unknown>), fold: next } };
 }
 
+/** a live update that lays nothing out keeps every open fold row where the layout held it, as it keeps the boxes */
+export function keepRowTops(prev: ReadonlyArray<Node>, next: ReadonlyArray<Node>): Node[] {
+  const held = new Map(prev.map((n) => [n.id, foldOf(n)?.rowTop]));
+  return next.map((n) => (foldOf(n)?.open === true ? withRowTop(n, held.get(n.id)) : n));
+}
+
 /** the fold to open so this node is shown, or null when it is shown already or is not a proposal */
 export function foldToOpen(nodes: ReadonlyArray<Node>, id: string): string | null {
   const n = nodes.find((x) => x.id === id);

@@ -27,7 +27,7 @@ import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
 import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
 import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
-import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, withRowTop, withoutFoldBox } from '../graph/fold-model.js';
+import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, keepRowTops, withRowTop, withoutFoldBox } from '../graph/fold-model.js';
 import { inferredOf } from '../app/inferred-model.js';
 import { applyNest, nestFootPx, nestOf, nestShape } from '../graph/nest-model.js';
 import { useUiStore } from '../store/ui-slice.js';
@@ -199,11 +199,12 @@ function foldShape(nodes: ReadonlyArray<Node>): string {
     .join('|');
 }
 
-// the root box is made again on every update, it keeps the place the layout gave it
+// the root box is made again on every update, it keeps the place the layout gave it. so does a held fold row (lane 18)
 function keepBoxPlace(prev: ReadonlyArray<Node>, next: Node[]): Node[] {
   const old = prev.find((n) => n.type === FOLD_BOX_KIND);
-  if (!old) return next;
-  return next.map((n) => (n.type === FOLD_BOX_KIND ? { ...n, position: old.position, ...(old.width !== undefined ? { width: old.width } : {}), ...(old.height !== undefined ? { height: old.height } : {}) } : n));
+  const kept = keepRowTops(prev, next);
+  if (!old) return kept;
+  return kept.map((n) => (n.type === FOLD_BOX_KIND ? { ...n, position: old.position, ...(old.width !== undefined ? { width: old.width } : {}), ...(old.height !== undefined ? { height: old.height } : {}) } : n));
 }
 
 /** lay the graph out again after a fold opened or closed. the store stays ready throughout. */
