@@ -10,7 +10,9 @@
 // 2 the same copy on a server without --write: open, close and a row click send only GET.
 // 3 when the main checkout holds a real inference report: a temp copy of this repo with that report, one
 //   proposal accepted and opened. click to settled layout, median of 5, under the lane's limit.
-// --frames writes the lane frames to .runs/frames-lane13. no model call: every report is canned or copied.
+// 4 lane 18: on the fixture, open A then B equals B then A and closing both gives home. on the repo copy, opening
+//   the accepted intent moves no box above or left of its concept and none in two directions, closing gives home.
+// --frames writes the lane frames to .runs/frames-lane13, and the lane 18 frames to .runs/frames-lane18. no model call: every report is canned or copied.
 // prints one line per step, then PASS|FAIL e2e-nested (time) - note. exit 0 only on pass.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,8 +30,10 @@ const secs = (from = t0) => Math.round((Date.now() - from) / 100) / 10;
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const runDir = join(root, '.runs', 'e2e-nested', stamp);
 const framesDir = join(root, '.runs', 'frames-lane13');
+const frames18 = join(root, '.runs', 'frames-lane18');
 mkdirSync(runDir, { recursive: true });
 if (wantFrames) mkdirSync(framesDir, { recursive: true });
+if (wantFrames) mkdirSync(frames18, { recursive: true });
 
 // limits from the lane note
 const SHOW_LIMIT_MS = 6000;
@@ -38,6 +42,11 @@ const ANCHOR_PX = 40;
 const BACK_PX = 1;
 const OPEN_MEDIAN_MS = 1500;
 const TIMED_RUNS = 5;
+// lane 18: opening an intent on the repo copy, click to settled, median of 5
+const STEADY_OPEN_MS = 800;
+// the lane's switch, read from the tuning. off gives back the full layout and the lane 18 checks are skipped
+const steadyBlock = /STEADY_TUNING = \{([\s\S]*?)\} as const/.exec(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'))?.[1] ?? '';
+const STEADY = /^\s*on: true,/m.test(steadyBlock);
 
 const fixture = join(root, 'tests', 'fixtures', 'live-workspace');
 const cli = join(root, 'packages', 'skill', 'src', 'live', 'cli.ts');
@@ -275,6 +284,40 @@ const openNow = async (p, id) => {
   await settled(p);
   return (await p.evaluate(readNest))[id]?.open === true;
 };
+// lane 18: F alternates between all and the readable start (lane 17). an open concept now grows down, not
+// sideways, so the readable start may hold part of it. F once more when the line says so, then it is all.
+const fitAll = async (p) => {
+  await p.keyboard.press('f');
+  await settled(p);
+  if (await p.locator('[data-partial-hint]').count()) {
+    await p.keyboard.press('f');
+    await settled(p);
+  }
+};
+const onlySpec = (pl) => Object.fromEntries(Object.entries(pl).filter(([id]) => !id.startsWith('code_')));
+// lane 18: which other top-level boxes moved and how far, and what the lane forbids: a move up or left, a move
+// in two directions, a move of a box that lies above or left of the toggled one
+function movesOf(before, after, tops, toggled) {
+  const t = before[toggled];
+  let moved = 0;
+  let most = 0;
+  const bad = [];
+  for (const id of tops) {
+    if (id === toggled) continue;
+    const p = before[id];
+    const q = after[id];
+    if (!p || !q) { bad.push(`${id} not drawn`); continue; }
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    if (Math.abs(dx) <= BACK_PX && Math.abs(dy) <= BACK_PX) continue;
+    moved += 1;
+    most = Math.max(most, Math.abs(dx), Math.abs(dy));
+    if (dx < -BACK_PX || dy < -BACK_PX) bad.push(`${id} moved up or left by ${dx}, ${dy}`);
+    if (Math.abs(dx) > BACK_PX && Math.abs(dy) > BACK_PX) bad.push(`${id} moved in two directions, ${dx}, ${dy}`);
+    if (t && (p.y + p.h <= t.y || p.x + p.w <= t.x)) bad.push(`${id} lies above or left of ${toggled} and moved ${dx}, ${dy}`);
+  }
+  return { moved, most: Math.round(most), bad, others: tops.filter((id) => id !== toggled).length };
+}
 const graphVersion = (p) => p.evaluate(() => document.documentElement.dataset.graphVersion ?? '');
 
 try {
@@ -564,6 +607,31 @@ try {
   if (codeBlock(placesClosed) !== codeBlock(await page.evaluate(readPlaces))) await fail('the code block changed after opening and closing');
   console.log(`ok all open (${secs()}s) - ${WITH_CODE.length} open with ${counted} rows and no overlap, all closed back within ${back.worst} px`);
 
+  // lane 18: open A then B equals open B then A, closing both gives home, and a frame of the two open
+  if (STEADY) {
+    await fitAll(page);
+    const home18 = await stablePlaces(page);
+    if (wantFrames) await page.screenshot({ path: join(frames18, 'example-closed.jpg'), type: 'jpeg', quality: 88 });
+    const both = async (first, second, open) => {
+      for (const id of [first, second]) {
+        await fitAll(page);
+        await toggleClick(page, id, open);
+      }
+      await fitAll(page);
+      return stablePlaces(page);
+    };
+    const ab = await both(TWO, ONE, true);
+    if (wantFrames) await page.screenshot({ path: join(frames18, 'example-two-intents-open.jpg'), type: 'jpeg', quality: 88 });
+    await both(ONE, TWO, false);
+    const ba = await both(ONE, TWO, true);
+    const order = placesDiff(ab, ba);
+    if (order.worst > BACK_PX) await fail(`lane 18: ${TWO} then ${ONE} differs from the other order by ${order.worst} px: ${order.what}`);
+    await both(TWO, ONE, false);
+    const back18 = placesDiff(home18, await stablePlaces(page));
+    if (back18.worst > BACK_PX) await fail(`lane 18: closing both left a node ${back18.worst} px off home: ${back18.what}`);
+    console.log(`ok order (${secs()}s) - ${TWO} then ${ONE} equals the other order within ${order.worst} px, closing both gives home within ${back18.worst} px`);
+  }
+
   // the menu near the right edge with the panel open: inside the window, above the panel, the first entry takes the click
   await page.keyboard.press('f');
   await settled(page);
@@ -655,12 +723,10 @@ try {
   const footShape = await graphShape(footSrv.url);
   const footClosed = await stablePlaces(footPage);
   for (const [id] of footCases) {
-    await footPage.keyboard.press('f');
-    await settled(footPage);
+    await fitAll(footPage);
     await toggleClick(footPage, id, true);
   }
-  await footPage.keyboard.press('f');
-  await settled(footPage);
+  await fitAll(footPage);
   const footOver = await footPage.evaluate(readOverlaps, footShape.parents);
   if (footOver.length) await fail(`the foot cases, every node open, overlap: ${footOver.join(', ')}`);
   const readFoot = (id) => footPage.evaluate((nid) => {
@@ -675,8 +741,7 @@ try {
   }, id);
   const foot = [];
   for (const [id, n, what] of footCases) {
-    await footPage.keyboard.press('f');
-    await settled(footPage);
+    await fitAll(footPage);
     const m = await readFoot(id);
     if (m.missing) await fail(`foot case ${id} is not drawn`);
     if (m.rows !== n) await fail(`foot case ${id} shows ${m.rows} rows, want ${n}`);
@@ -696,8 +761,7 @@ try {
   if (wantFrames) {
     // up close: the 7 row node with the wrapped title, and an open count that says hide
     const clipOf = async (id, name) => {
-      await footPage.keyboard.press('f');
-      await settled(footPage);
+      await fitAll(footPage);
       const b = await footPage.locator(node(id)).boundingBox();
       await footPage.screenshot({ path: join(framesDir, name), type: 'jpeg', quality: 92, clip: { x: Math.max(0, b.x - 14), y: Math.max(0, b.y - 14), width: b.width + 28, height: b.height + 28 } });
     };
@@ -706,12 +770,10 @@ try {
   }
   // closing everything puts every node back within 1 px
   for (const [id] of footCases) {
-    await footPage.keyboard.press('f');
-    await settled(footPage);
+    await fitAll(footPage);
     await toggleClick(footPage, id, false);
   }
-  await footPage.keyboard.press('f');
-  await settled(footPage);
+  await fitAll(footPage);
   const footBack = await placesBackTo(footPage, footClosed);
   if (footBack.worst > BACK_PX) await fail(`closing the foot cases left a node ${footBack.worst} px off: ${footBack.what}`);
   await footPage.close();
@@ -804,7 +866,42 @@ try {
     }
     times.sort((a, b) => a - b);
     const median = times[Math.floor(times.length / 2)];
+    // lane 18: who moved when the accepted intent opens, and closing it gives home. before the time bounds, so a slow machine still shows them
+    if (STEADY) {
+      const now = await graphShape(rsrv.url);
+      const tops = now.graph.nodes.filter((n) => !n.kind.startsWith('code_') && !n.inferred && !now.parents[n.id]).map((n) => n.id);
+      let topOf = iid;
+      for (let i = 0; i < 20 && now.parents[topOf]; i++) topOf = now.parents[topOf];
+      // a page of its own: on the ?focus page F fits the focused node, not the whole spec block
+      const p18 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      watch(p18, 'repo-18');
+      await p18.goto(rsrv.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await p18.waitForFunction(() => document.querySelectorAll('[data-nest-toggle]').length > 0 || document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
+      await p18.waitForTimeout(800);
+      await closeLegend(p18);
+      await fitAll(p18);
+      const home = await stablePlaces(p18);
+      if (home['inferred-fold:root']) tops.push('inferred-fold:root');
+      if (wantFrames) await p18.screenshot({ path: join(frames18, 'repo-intent-closed.jpg'), type: 'jpeg', quality: 88 });
+      await toggleClick(p18, iid, true);
+      // the same view and zoom as the frame above: the toggled title stays put
+      if (wantFrames) await p18.screenshot({ path: join(frames18, 'repo-intent-open.jpg'), type: 'jpeg', quality: 88 });
+      await fitAll(p18);
+      const one = await stablePlaces(p18);
+      const m = movesOf(home, one, tops, topOf);
+      const below = tops.filter((id) => id !== topOf && home[id] && home[topOf] && home[id].y >= home[topOf].y + home[topOf].h).map((id) => `${id} ${Math.round(home[id].y - home[topOf].y - home[topOf].h)} px below`);
+      console.log(`lane 18 below ${topOf} at home: ${below.join(', ') || 'none'}`);
+      console.log(`lane 18 open ${iid} in ${topOf}: ${m.moved} of ${m.others} other top-level boxes moved, at most ${m.most} px. ${topOf} ${home[topOf]?.w} by ${home[topOf]?.h} to ${one[topOf]?.w} by ${one[topOf]?.h}`);
+      if (m.bad.length) await fail(`lane 18 open of ${iid}: ${m.bad.slice(0, 3).join(' | ')}`);
+      await toggleClick(p18, iid, false);
+      await fitAll(p18);
+      const back18 = placesDiff(onlySpec(home), onlySpec(await stablePlaces(p18)));
+      await p18.close();
+      if (back18.worst > BACK_PX) await fail(`lane 18: closing ${iid} left a node ${back18.worst} px off home: ${back18.what}`);
+      repoNote += `, lane 18 open moved ${m.moved} of ${m.others} others at most ${m.most} px, home back within ${back18.worst} px`;
+    }
     if (median > OPEN_MEDIAN_MS) await fail(`repo copy: click to settled ${median} ms median of ${TIMED_RUNS}, limit ${OPEN_MEDIAN_MS}: ${times.join(', ')}`);
+    if (STEADY && median > STEADY_OPEN_MS) await fail(`lane 18: repo copy click to settled ${median} ms median of ${times.join(', ')}, limit ${STEADY_OPEN_MS}`);
     repoNote += `, click to settled median ${median} ms of ${times.join(', ')}`;
     await rpage.close();
     if (!(await stopServer(rsrv))) await fail('repo server did not stop');
