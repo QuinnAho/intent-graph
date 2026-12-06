@@ -35,6 +35,8 @@ export interface SteadyInput {
   readonly sizeOf: (n: Node) => { width: number; height: number };
   /** extra height at the foot of a box (the fold row, an open intent's code rows) */
   readonly footOf: (n: Node) => number;
+  /** a top-level box whose new top-level members stand beside it (the root fold box), else they go below the level */
+  readonly freshBeside?: string;
 }
 
 /** the column and row of each of n proposals: one column up to columnRows, then two of even length */
@@ -90,36 +92,50 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
 
     const atHome = members.filter((m) => home.has(m.id));
     const fresh = members.filter((m) => !home.has(m.id));
-    const pushed = pushApart(
-      atHome.map((m) => {
-        const h = home.get(m.id)!;
-        const s = nowSize(m);
-        return { id: m.id, x: h.position.x, y: h.position.y, width: h.size.width, height: h.size.height, nowWidth: s.width, nowHeight: s.height };
-      }),
-      t.gapPx,
-    );
+    // proposals unfolded since home stand in columns from a corner, one column up to columnRows
+    const stack = (left: number, y0: number): Map<string, { x: number; y: number }> => {
+      const colWidth = Math.max(...fresh.map((m) => nowSize(m).width));
+      const slots = columnsOf(fresh.length, t.columnRows);
+      const colY: number[] = [];
+      const at = new Map<string, { x: number; y: number }>();
+      for (const [i, m] of fresh.entries()) {
+        const { col } = slots[i]!;
+        const y = colY[col] ?? y0;
+        at.set(m.id, { x: left + col * (colWidth + t.columnGapPx), y });
+        colY[col] = y + nowSize(m).height + t.rowGapPx;
+      }
+      return at;
+    };
+    const boxes = atHome.map((m) => {
+      const h = home.get(m.id)!;
+      const s = nowSize(m);
+      return { id: m.id, x: h.position.x, y: h.position.y, width: h.size.width, height: h.size.height, nowWidth: s.width, nowHeight: s.height };
+    });
+    // at the top, proposals with no concept stand beside their fold box from its top down, so they show where it was
+    // clicked. their spot comes from home, and they give way like any box when one above them grows.
+    const beside = !nested && input.freshBeside !== undefined ? home.get(input.freshBeside) : undefined;
+    if (beside && fresh.length > 0) {
+      for (const [id, p] of stack(beside.position.x + beside.size.width + t.columnGapPx, beside.position.y)) {
+        const s = nowSize(fresh.find((m) => m.id === id)!);
+        boxes.push({ id, x: p.x, y: p.y, width: s.width, height: s.height, nowWidth: s.width, nowHeight: s.height });
+      }
+    }
+    const pushed = pushApart(boxes, t.gapPx);
     let bottom = 0;
-    for (const m of atHome) {
-      const p = pushed.get(m.id)!;
+    for (const m of beside ? members : atHome) {
+      const p = pushed.get(m.id);
+      if (!p) continue;
       const size = sizes.get(m.id);
       out.set(m.id, size ? { position: p, size } : { position: p });
       bottom = Math.max(bottom, p.y + nowSize(m).height);
     }
-    if (fresh.length === 0) return;
+    if (fresh.length === 0 || beside) return;
 
-    // proposals unfolded since home: below the rest, so they push nothing in their own level
-    const left = t.edgePad + (nested ? t.groupPad : 0);
+    // inside a concept: below the declared children, so they push nothing in their own level
     const y0 = atHome.length > 0 ? bottom + t.bandGap : t.edgePad + (nested ? t.groupHeader : 0);
-    const colWidth = Math.max(...fresh.map((m) => nowSize(m).width));
-    const slots = columnsOf(fresh.length, t.columnRows);
-    const colY: number[] = [];
-    for (const [i, m] of fresh.entries()) {
-      const { col } = slots[i]!;
-      const y = colY[col] ?? y0;
-      const size = sizes.get(m.id);
-      const position = { x: left + col * (colWidth + t.columnGapPx), y };
-      out.set(m.id, size ? { position, size } : { position });
-      colY[col] = y + nowSize(m).height + t.rowGapPx;
+    for (const [id, position] of stack(t.edgePad + (nested ? t.groupPad : 0), y0)) {
+      const size = sizes.get(id);
+      out.set(id, size ? { position, size } : { position });
     }
   };
 

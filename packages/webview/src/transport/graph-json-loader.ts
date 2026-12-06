@@ -27,7 +27,7 @@ import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
 import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
 import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
-import { FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, withoutFoldBox } from '../graph/fold-model.js';
+import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, withoutFoldBox } from '../graph/fold-model.js';
 import { inferredOf } from '../app/inferred-model.js';
 import { applyNest, nestFootPx, nestOf, nestShape } from '../graph/nest-model.js';
 import { useUiStore } from '../store/ui-slice.js';
@@ -344,7 +344,7 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
       const p = homePlaced.get(n.id);
       if (p) home.set(n.id, { position: p.position, size: p.size ?? sizeOf(n) });
     }
-    return steadyLayout({ nodes: group, home, sizeOf, footOf: nestedOpts.footOf }, { ...VIEW_TUNING, ...STEADY_TUNING, bandGap: FOLD_TUNING.bandGap, edgePad: LAYOUT_TUNING.padding });
+    return steadyLayout({ nodes: group, home, sizeOf, footOf: nestedOpts.footOf, freshBeside: FOLD_BOX_ID }, { ...VIEW_TUNING, ...STEADY_TUNING, bandGap: FOLD_TUNING.bandGap, edgePad: LAYOUT_TUNING.padding });
   };
 
   const placed = new Map<string, Placement>();

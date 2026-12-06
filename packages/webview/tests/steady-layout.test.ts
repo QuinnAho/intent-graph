@@ -83,4 +83,25 @@ describe('steadyLayout', () => {
     expect(a.get('d')!.position).toEqual({ x: 30, y: 388 });
     expect(new Map([...b].sort())).toEqual(new Map([...a].sort()));
   });
+
+  it('proposals with no concept stand beside their fold box, from its top down', () => {
+    // the root box f sits at 30,428, 320 by 44. its proposals start at 30 + 320 + 20 = 370, from y 428.
+    // limit 2: q1 at 428, q2 at 428 + 40 + 10 = 478, q3 in the second column at 370 + 100 + 20 = 490.
+    const withBox = new Map(home);
+    withBox.set('f', place(30, 428, 320, 44));
+    const nodes = [...declared, n('f'), n('q1'), n('q2'), n('q3')];
+    const out = steadyLayout({ nodes, home: withBox, sizeOf, footOf: () => 0, freshBeside: 'f' }, t);
+    show('root unfolded', out);
+    expect(out.get('f')!.position).toEqual({ x: 30, y: 428 });
+    expect(out.get('q1')!.position).toEqual({ x: 370, y: 428 });
+    expect(out.get('q2')!.position).toEqual({ x: 370, y: 478 });
+    expect(out.get('q3')!.position).toEqual({ x: 490, y: 428 });
+    // i1 opens by 30: d goes to 358 as above, its foot 418, and f keeps its home gap of 40 under d, so 458.
+    // q1 lies beside f and nothing grew above it, so the proposals stay.
+    const open = steadyLayout({ nodes, home: withBox, sizeOf, footOf: (m) => (m.id === 'i1' ? 30 : 0), freshBeside: 'f' }, t);
+    show('root unfolded, i1 open', open);
+    expect(open.get('d')!.position).toEqual({ x: 30, y: 358 });
+    expect(open.get('f')!.position).toEqual({ x: 30, y: 458 });
+    expect(open.get('q1')!.position).toEqual({ x: 370, y: 428 });
+  });
 });
