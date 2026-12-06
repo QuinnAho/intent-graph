@@ -112,7 +112,26 @@ Looked at before the start, the builder adds what it finds:
 - `Intl.RelativeTimeFormat` for "3 min ago": adopt, it is in every browser.
 - VS Code's source control view and GitLens put the count in a bar and the detail in a list. Borrow the idea.
 
+The builder's record:
+
+- Problems list: borrowed as planned. Same room under the bar, same list look, one open at a time.
+- `selectOnly()` and `focusNode()`: skipped. A pick must not select a node, or the edit panel opens. The pick dims and lights through its own look, and the fit reuses `pageFit()` from `fit-model.ts` (adopt).
+- `Intl.RelativeTimeFormat`: adopted, `numeric: 'always'`, long style, so "3 minutes ago". Under a minute reads "just now".
+- `useNodesData()` from React Flow: adopted, so a node and a code row read their own lanes without a walk of the store.
+- lucide `PenLine` for the mark: adopted, it is in the icon set already. No new dependency.
+
 ## Builder notes
+
+- Data: `readAgents()` and `readActivity()` in `W/app/agents-model.ts`. The loader puts `activity` in node data and the lanes in `useAgentsStore` (`W/store/agents.ts`) on load and on every live update, after the nodes. No layout code changed: an update that only moves the marks keeps every place, the unit test counts the layout calls.
+- Model: `W/app/agents-model.ts`, pure, tests in `tests/agents-view.test.ts` (17 cases). The list is `AgentsPanel.tsx`, the group `AgentsGroup.tsx`, the mark `W/graph/nodes/shared/AtWorkMark.tsx`, the glue `agents-actions.ts`, the fit `W/graph/PickFit.tsx`. Numbers in `agents-tuning.ts`: the clock 15 s, the task cut 120 characters, the list 40% of the window high, the fit 250 ms, the mark's sizes and its four colours.
+- The mark sits on the node's top border, centred, outside the box, so no node changes size (the script compares all 11 boxes). Active is a filled teal tag, idle a hollow dashed one, so fill and line tell them apart. Two lanes read "2 at work", "2 idle", or "2 lanes" when one is at work and one idle.
+- A pick is the only lane state the page keeps. Lit nodes get the `lead` highlight, the rest the dimmed opacity, the concepts that hold a lit node stay as they are. A folded node is not unfolded, its concept stands in for it in the fit. A live update keeps the pick while the lane exists and touches a node.
+- Keys: Enter on the group opens the list with the focus on the first row, arrows and Tab move, Enter picks, Esc clears a pick first and then closes, the focus goes back to the group. Esc in a field, a menu or the legend stays theirs.
+- The group has no "Agents" word in front. With it, "nobody at work" pushed the "?" to a second line at 1440 on a first visit to a read-only page. The pen and "at work" say it, the group's title and the legend say the rest. Under 600 px it shows the pen and the number only.
+- `tools/e2e-agents-view.mjs`: a temp git copy of the example, served read-only. F fits only the spec block, so the script zooms out with the wheel until the file node is drawn. Idle is made by setting a file's time 30 minutes back. `--frames` also serves this repo's main checkout read-only for one frame, the server's linked test runs may leave vitest's cache in its `.vite`.
+- The 300 file lane: the page showed it within a few ms of the script seeing it in graph.json. That measures the page's lag after the server, not the server's own 5 s poll.
+- Words on screen the owner may want to reword: "2 at work", "1 idle", "nobody at work" (group), "at work", "idle", "2 lanes" (mark), "is changing this file", "is changing code this intent is bound to", "is changing this intent's file" (mark title), "5 files, 2 not committed", "all committed", "touches nothing on the graph", "6 worktrees with no changes", "show", "hide", "just now", "no change yet", and the five legend rows under "Agents at work".
+- Outside the list of files: none.
 
 ## Results
 

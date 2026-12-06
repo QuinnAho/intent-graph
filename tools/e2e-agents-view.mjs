@@ -127,14 +127,25 @@ const frame = async (p, name, opts = {}) => {
   await p.screenshot({ path: join(runDir, `${name}.jpg`), type: 'jpeg', quality: 88, ...opts });
   if (wantFrames) await p.screenshot({ path: join(framesDir, `${name}.jpg`), type: 'jpeg', quality: 88, ...opts });
 };
-// a close crop around one node, with room above it for the mark
+const boxOf = (p, id) => p.evaluate((s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b ? { x: b.left, y: b.top, w: b.width, h: b.height } : null; }, node(id));
+// a close crop around one node, with room above it for the mark. the wheel zooms in on it first and back out after.
+const ZOOM_STEPS = 5;
 const closeUp = async (p, id, name) => {
-  const r = await p.evaluate((s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b ? { x: b.left, y: b.top, w: b.width, h: b.height } : null; }, node(id));
-  if (!r) return;
+  const at = await boxOf(p, id);
+  if (!at) return;
+  const cx = at.x + at.w / 2;
+  const cy = at.y + at.h / 2;
+  await p.mouse.move(cx, cy);
+  for (let i = 0; i < ZOOM_STEPS; i++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(120); }
+  await p.waitForTimeout(400);
+  const r = await boxOf(p, id);
   const vp = p.viewportSize();
-  const x = Math.max(0, r.x - 30);
-  const y = Math.max(0, r.y - 30);
-  await frame(p, name, { clip: { x, y, width: Math.min(vp.width - x, r.w + 60), height: Math.min(vp.height - y, r.h + 60) } });
+  const x = Math.max(0, r.x - 40);
+  const y = Math.max(0, r.y - 40);
+  await frame(p, name, { clip: { x, y, width: Math.max(1, Math.min(vp.width - x, r.w + 80)), height: Math.max(1, Math.min(vp.height - y, r.h + 80)) } });
+  await p.mouse.move(cx, cy);
+  for (let i = 0; i < ZOOM_STEPS; i++) { await p.mouse.wheel(0, 200); await p.waitForTimeout(120); }
+  await p.waitForTimeout(400);
 };
 
 // runs in the page: the group, the marks, the rows, the pick
@@ -261,6 +272,15 @@ try {
     await page.waitForTimeout(250);
   }
   await page.waitForTimeout(500);
+  // the bar's lines at another width, then back to 1440 by 900
+  const barAt = async (width) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(400);
+    const b = await page.evaluate(readFitWidth);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+    return b;
+  };
   const waitView = async (what, check, arg) => {
     try {
       await page.waitForFunction(check, arg, { timeout: SHOW_LIMIT_MS, polling: 100 });
@@ -281,7 +301,10 @@ try {
     await fail(`the file node is not drawn after F: ${drawn.join(', ')}`);
   }
   const bar0 = await page.evaluate(readFitWidth);
-  console.log(`ok nobody (${secs()}s) - "${v.group.text}" at opacity ${op}, no mark, ${drawn.length} nodes drawn, bar ${bar0.rows} lines at 1440`);
+  // the older scripts click just under a one-row bar at 1280 on a read-only first visit, so the group must keep it one row
+  const bar1280 = await barAt(1280);
+  if (bar0.rows !== 1 || bar1280.rows !== 1) await fail(`with nobody at work the bar takes ${bar0.rows} lines at 1440 and ${bar1280.rows} at 1280`);
+  console.log(`ok nobody (${secs()}s) - "${v.group.text}" at opacity ${op}, no mark, ${drawn.length} nodes drawn, bar 1 line at 1440 and at 1280`);
 
   // 2 one active lane changes the file an intent is bound to
   const viewBefore = v.view;
@@ -371,6 +394,8 @@ try {
   v = await waitView('two lanes', ([m]) => document.querySelector(`.react-flow__node[data-id="${m}"] [data-at-work-place="node"]`)?.getAttribute('data-at-work-count') === '2', [MATH]);
   if (v.marks[MATH].text !== '2 at work' || v.group.text !== '2 at work') await fail(`two lanes: mark "${v.marks[MATH].text}", group "${v.group.text}"`);
   if (v.marks[MATH].title.split('\n').length !== 2) await fail(`the mark's title does not name both lanes: ${v.marks[MATH].title}`);
+  const bar2 = await barAt(1280);
+  if (bar2.rows !== 1) await fail(`with 2 at work the bar takes ${bar2.rows} lines at 1280`);
   await closeUp(page, MATH, 'f4-two-lanes-one-node');
   console.log(`ok two lanes (${secs()}s) - mark "${v.marks[MATH].text}", group "${v.group.text}"`);
 
@@ -459,6 +484,15 @@ try {
     if (width === 480) await frame(page, 'f7-list-480');
     console.log(`ok ${width} px (${secs()}s) - bar ${fw.rows} lines (${fw.barHeight} px), list ${fw.listWidth} px, page ${fw.docWidth} px wide`);
   }
+
+  // 17 the legend has the mark, active and idle, and the bar's words
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('[data-legend-button]').click();
+  await page.waitForSelector('[data-legend]', { timeout: SHOW_LIMIT_MS });
+  const legend = await page.evaluate(() => ({ marks: [...document.querySelectorAll('[data-legend] [data-at-work]')].map((m) => m.getAttribute('data-at-work')), bar: document.querySelector('[data-legend-agents]')?.textContent ?? '' }));
+  if (!legend.marks.includes('active') || !legend.marks.includes('idle') || !legend.bar.includes('at work')) await fail(`legend: ${JSON.stringify(legend)}`);
+  await page.locator('[data-legend-button]').click();
+  console.log(`ok legend (${secs()}s) - marks ${legend.marks.join(', ')}, bar words "${legend.bar}"`);
 
   // 19 read only: nothing but GET left the page
   const notGet = [...methods.entries()].filter(([m]) => m !== 'GET');

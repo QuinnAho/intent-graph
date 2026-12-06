@@ -14,6 +14,8 @@ import { OVERVIEW_TUNING } from '../graph/view-tuning.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { useGraphStore } from '../store/graph-slice.js';
 import { ROBOT_DRIFT_TITLE, ROBOT_TITLE, legendKinds } from './glance-model.js';
+import { AtWorkGlyph, AtWorkMark } from '../graph/nodes/shared/AtWorkMark.js';
+import { NOBODY } from './agents-model.js';
 import { GLANCE_TUNING } from './glance-tuning.js';
 
 const KINDS: ReadonlyArray<{ kind: NodeKind; name: string; line: string }> = [
@@ -171,6 +173,13 @@ export function Legend(): JSX.Element | null {
       <Row mark={<DriftMark drift={sample('drift')} />}>The code no longer does what the spec says.</Row>
       <Row mark={<DriftMark drift={sample('aligned', { stale: true })} />}>Faint and dashed: the code changed after the report. Run the check again.</Row>
       <Row mark={<DriftMark drift={sample('drift', { decided_by: 'judge' })} />}>{ROBOT_DRIFT_TITLE}.</Row>
+
+      <h3 style={H3}>Agents at work</h3>
+      <Row mark={<span data-legend-agents="" style={{ ...BOX, border: '1px solid var(--ig-edge)', borderRadius: '999px' }}><AtWorkGlyph active />2 at work</span>}>In the bar: lanes that changed something in the last 10 minutes. It reads 1 idle when the lanes only hold older changes, and {NOBODY} when none does. Click it for the list.</Row>
+      <Row mark={<AtWorkMark active label="at work" n={1} title="A lane is at work here" place="inline" />}>Filled: a lane is changing this file, or code this node is bound to. Hover for who and how long ago.</Row>
+      <Row mark={<AtWorkMark active={false} label="idle" n={1} title="A lane holds changes here" place="inline" />}>Hollow and dashed: the lane holds changes here, but changed nothing lately.</Row>
+      <Row mark={<AtWorkMark active label="2 at work" n={2} title="Two lanes on one node" place="inline" />}>Two lanes on one node.</Row>
+      <Row mark={<kbd style={KBD}>Click a row</kbd>}>In the list: lights up what that lane touches and dims the rest. Click it again or press Esc to clear.</Row>
 
       <h3 style={H3}>Warnings and pins</h3>
       <Row mark={<WarningMark warnings={['an anchor points at code that is not there']} />}>Anchor warnings. Hover for the text.</Row>

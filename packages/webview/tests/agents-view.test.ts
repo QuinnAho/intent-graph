@@ -91,6 +91,11 @@ describe('the bar group', () => {
     expect([s.atWork, s.idle, s.empty, s.tone, s.label, s.short]).toEqual([1, 1, 2, 'work', '1 at work', '1']);
     expect(s.title).toBe('Agents: 1 at work (changed something in the last 10 minutes), 1 idle with changes, 2 worktrees with no changes. Click to open the list.');
     expect(holdsWork(agents[2]!)).toBe(false);
+    // under 1360 px the bar drops the tail: "1" stays, " at work" goes. idle has no tail, nobody keeps "nobody".
+    expect(s.tail).toBe(' at work');
+    expect([agentsSummary([lane('i', { files: 1 })], false).tail, agentsSummary([], false).short, agentsSummary([], false).tail]).toEqual(['', 'nobody', ' at work']);
+    // under 600 px: the number of lanes alone, nothing for nobody. two idle lanes with files read 2.
+    expect([s.tiny, agentsSummary([lane('i', { files: 2 }), lane('j', { files: 1 })], false).tiny, agentsSummary([], false).tiny]).toEqual(['1', '2', '']);
   });
 
   it('reads "1 idle" with only idle lanes that hold changes, and "nobody at work" with neither', () => {

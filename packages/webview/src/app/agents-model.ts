@@ -96,6 +96,10 @@ export interface AgentsSummary {
   readonly label: string;
   /** the words in a narrow bar: the number alone, the title says the rest */
   readonly short: string;
+  /** what the label adds to short. a bar under 1360 px drops it, as it drops the group names (index.css) */
+  readonly tail: string;
+  /** a compact bar (under 600 px): the number only, nothing when nobody is. the pen's fill says at work or idle. */
+  readonly tiny: string;
   readonly title: string;
 }
 
@@ -108,10 +112,12 @@ export function agentsSummary(agents: ReadonlyArray<AgentLane>, open: boolean): 
   const tone = atWork > 0 ? 'work' : idle > 0 ? 'idle' : 'none';
   const label = tone === 'work' ? `${atWork} at work` : tone === 'idle' ? `${idle} idle` : NOBODY;
   const short = tone === 'work' ? String(atWork) : tone === 'idle' ? `${idle} idle` : 'nobody';
+  const tail = label.slice(short.length);
+  const tiny = tone === 'work' ? String(atWork) : tone === 'idle' ? String(idle) : '';
   const parts = [`${atWork} at work (changed something in the last 10 minutes)`, `${idle} idle with changes`];
   if (empty > 0) parts.push(`${empty} ${empty === 1 ? 'worktree' : 'worktrees'} with no changes`);
   const action = agents.length === 0 ? 'No worktree holds work.' : `Click to ${open ? 'close' : 'open'} the list.`;
-  return { atWork, idle, empty, tone, label, short, title: `Agents: ${parts.join(', ')}. ${action}` };
+  return { atWork, idle, empty, tone, label, short, tail, tiny, title: `Agents: ${parts.join(', ')}. ${action}` };
 }
 
 const RELATIVE = new Intl.RelativeTimeFormat('en', { numeric: 'always', style: 'long' });
