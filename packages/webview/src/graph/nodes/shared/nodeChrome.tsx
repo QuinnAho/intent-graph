@@ -20,6 +20,9 @@ import { pinLabel, type PinSide } from '../../edges/wire-plan.js';
 import { wireStyle } from '../../edges/WireEdge.js';
 import { HEADER_COLORS, PROPOSAL_TUNING, WIRE_TUNING } from '../../view-tuning.js';
 import { chipHidden } from '../../nest-model.js';
+import { activityOf, pickLook } from '../../../app/agents-model.js';
+import { useAgentsStore } from '../../../store/agents.js';
+import { NodeAtWork } from './AtWorkMark.js';
 
 export type NodeHealth = 'green' | 'yellow' | 'red';
 export type NodeHighlight = 'none' | 'subtle' | 'lead';
@@ -367,10 +370,16 @@ function Pins(props: { spec: boolean; ownsCode: boolean; proposal: boolean }): J
 const PENDING_TITLE_MS = 5000;
 
 export function NodeChrome(props: { data: NodeChromeData; headerAction?: ReactNode; under?: ReactNode }): JSX.Element {
-  const { data } = props;
+  const { data: given } = props;
   const nodeId = useNodeId();
   // lane 17: the pending mark says why, from the server's reasons on the node
-  const ownData = useNodesData(nodeId ?? '')?.data as { statusReasons?: ReadonlyArray<string> } | undefined;
+  const rawData = useNodesData(nodeId ?? '')?.data;
+  const ownData = rawData as { statusReasons?: ReadonlyArray<string> } | undefined;
+  // lane 14: the lanes at work on this node, and how a picked lane draws it
+  const acts = activityOf(rawData ? { data: rawData } : undefined);
+  const look = useAgentsStore((s) => pickLook(s.pick, nodeId));
+  // a picked lane lights what it touches and dims the rest, its concepts stay as they are
+  const data: NodeChromeData = look === 'none' || look === 'kept' ? given : { ...given, isDimmed: given.isDimmed === true || look === 'dim', ...(look === 'lit' ? { highlight: 'lead' as const } : {}) };
   const reasons = ownData?.statusReasons;
   const renaming = useUiStore((s) => nodeId !== null && s.renameId === nodeId);
   // a title can be renamed in place only on a spec node and only when the server takes writes
@@ -406,8 +415,15 @@ export function NodeChrome(props: { data: NodeChromeData; headerAction?: ReactNo
     >
       {/* a proposal is not a file yet, so its pins take no wire */}
       {showHandles ? <Pins spec={SPEC_KINDS.has(data.kind) && !inferred} ownsCode={data.ownsCodeCount === true} proposal={inferred !== undefined} /> : null}
+      {/* lane 14: on the top border, outside the box, so the node keeps its size */}
+      {acts.length > 0 ? (
+        <span style={{ opacity: look === 'dim' ? pickOpacity(data) : 1 }}>
+          <NodeAtWork acts={acts} kind={data.kind} place="node" />
+        </span>
+      ) : null}
       <div
         className="ig-node-body"
+        data-pick-look={look}
         {...(inferred ? { 'data-inferred': inferred.proposal_id, 'data-inferred-planned': inferred.planned ? 'true' : 'false' } : {})}
         style={{
           width: '100%',

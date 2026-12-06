@@ -25,6 +25,7 @@ import { isUndoKey } from '../graph/wire-edit-model.js';
 import { useSettledId } from './use-settled-id.js';
 import { pickEditNode, selectOnly } from './edit-model.js';
 import { ProblemsPanel } from './ProblemsPanel.js';
+import { AgentsPanel } from './AgentsPanel.js';
 import { isFoldBox } from '../graph/fold-model.js';
 import { nestKey, nestOf } from '../graph/nest-model.js';
 import { openCodeNode, toggleNest } from './nest-actions.js';
@@ -304,6 +305,7 @@ export function App(): JSX.Element {
     <div style={SHELL_STYLE}>
       <StateBar />
       <ProblemsPanel />
+      <AgentsPanel />
       <div style={MIDDLE_STYLE}>
       <div style={CANVAS_AREA_STYLE}>
       <GraphCanvas

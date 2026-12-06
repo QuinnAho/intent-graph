@@ -44,6 +44,7 @@ import { minimapShown } from './overview-model.js';
 import { EDIT_TIMING, FIT_TUNING, KIND_COLORS, KIND_DEFAULT_COLOR, NEST_TUNING, OVERVIEW_TUNING, PANEL_TUNING, WIRE_EDIT_TUNING, WIRE_TUNING } from './view-tuning.js';
 import { GLANCE_TUNING } from '../app/glance-tuning.js';
 import { FOLD_BOX_KIND } from './fold-model.js';
+import { ApplyPickFit } from './PickFit.js';
 import { isFitKey, nextFitKind, pageFit, shouldRefit, showsPartialHint, type Size } from './fit-model.js';
 import { InferredFoldNode } from './nodes/FoldRow.js';
 
@@ -712,6 +713,7 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         <Overview moved={movedRef} />
         <ApplyViewShift />
         <ApplyViewFocus />
+        <ApplyPickFit moved={movedRef} reserveRight={legendCover} />
       </ReactFlow>
       <PartialHint />
       {isGraphTransitioning ? <div style={TRANSITIONING_MESSAGE_STYLE}>Loading…</div> : null}

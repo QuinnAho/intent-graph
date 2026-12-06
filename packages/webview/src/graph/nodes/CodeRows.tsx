@@ -1,6 +1,7 @@
 // the "2 code" line under an intent's header and, when the intent is open, one row per anchor (lane 13).
 // both are part of the intent node, not nodes of their own: no border box, no pins, no wire ends here.
 
+import { useNodesData } from '@xyflow/react';
 import { ChevronDown, ChevronRight, FileCode2 } from 'lucide-react';
 import { useContext, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 
@@ -8,6 +9,8 @@ import { inEditorPanel, openCodeRef, toggleNest } from '../../app/nest-actions.j
 import { PinContext } from '../edges/wire-context.js';
 import { codeRowText, codeRowTitle, nestCountLabel, nestToggleTitle, type CodeRef, type NestInfo } from '../nest-model.js';
 import { NEST_TUNING } from '../view-tuning.js';
+import { activityOf } from '../../app/agents-model.js';
+import { NodeAtWork } from './shared/AtWorkMark.js';
 
 const TOGGLE: CSSProperties = {
   display: 'inline-flex',
@@ -77,6 +80,9 @@ function CodeRow(props: { refx: CodeRef; index: number; editor: boolean }): JSX.
   const title = codeRowTitle(refx, editor);
   const found = refx.target !== null;
   const state = !found ? 'not-found' : refx.symbol_missing ? 'symbol-missing' : 'found';
+  // lane 14: the lanes on the file node of this row's path
+  const file = useNodesData(`code_module:${refx.path}`);
+  const acts = activityOf(file ? { data: file.data } : undefined);
   const onClick = (e: MouseEvent): void => {
     e.stopPropagation();
     openCodeRef(refx);
@@ -107,6 +113,11 @@ function CodeRow(props: { refx: CodeRef; index: number; editor: boolean }): JSX.
       {text.note !== null ? (
         <span data-code-note="" style={{ ...CUT, flexShrink: 0, marginLeft: 'auto', color: '#d29922', fontSize: '11px', fontWeight: 600 }}>
           {text.note}
+        </span>
+      ) : null}
+      {acts.length > 0 ? (
+        <span data-code-row-at-work="" style={{ display: 'inline-flex', flexShrink: 0, marginLeft: text.note !== null ? '6px' : 'auto' }}>
+          <NodeAtWork acts={acts} kind="code_module" place="row" />
         </span>
       ) : null}
     </button>

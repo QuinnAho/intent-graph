@@ -17,6 +17,8 @@ import { selectNextIn } from './glance-actions.js';
 import { CHECK_STATES, DRIFT_STATES, GROUP_TITLES, NO_CHECKS_SHORT, NO_CHECKS_WORDS, SPEC_STATES, countLabel, countTitle, glanceCounts, legendWords, shownStates, type GlanceState } from './glance-model.js';
 import { GLANCE_TUNING } from './glance-tuning.js';
 import { InferredCount } from './InferredCount.js';
+import { AgentsGroup } from './AgentsGroup.js';
+import { useAgentsStore } from '../store/agents.js';
 
 const MUTED = 'var(--ig-text-muted, #8b949e)';
 
@@ -92,7 +94,15 @@ function ProblemsCount(props: { compact: boolean }): JSX.Element | null {
       aria-expanded={n > 0 && open}
       title={n === 0 ? 'No spec file problems.' : `${problemsLabel(problems)} in spec files. Click to ${open ? 'close' : 'open'} the list.`}
       style={{ ...COUNT_BUTTON, ...zeroStyle(n) }}
-      onClick={n === 0 ? undefined : () => useProblemsStore.getState().setOpen(!open)}
+      onClick={
+        n === 0
+          ? undefined
+          : () => {
+              // lane 14: one list under the bar at a time
+              if (!open) useAgentsStore.getState().setOpen(false);
+              useProblemsStore.getState().setOpen(!open);
+            }
+      }
     >
       <TriangleAlert size={14} color="#d29922" aria-hidden />
       {n === 0 ? '0 problems' : problemsLabel(problems)}
@@ -190,6 +200,7 @@ export function StateBar(): JSX.Element {
           <span data-bar-no-drift="" style={{ color: MUTED, padding: compact ? '0 3px' : '0 6px' }}>{compact ? 'no drift' : 'no drift report'}</span>
         </Group>
       )}
+      <AgentsGroup compact={compact} />
       <InferredCount />
       <ProblemsCount compact={compact} />
       <ReadOnly compact={compact} />
