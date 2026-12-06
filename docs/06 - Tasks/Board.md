@@ -13,17 +13,38 @@ The owner on 2026-11-27, paraphrased: editing on the graph has to be easy and in
 
 | Lane | What | Status |
 |---|---|---|
-| 18 steady boxes | Opening a fold or an intent moves only what it must. Every other box stays where it was, and what overlaps is pushed apart | built in `.wt/steady-boxes`, in a fix round since 2026-12-06, about 6 AM. The unfold of the largest concept moves 0 of 10 other boxes (was 7). Open: a fold that now and then moves the header, and the clicked fold row ends up far below. See [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`). Not verified yet |
+| 18 steady boxes | Opening a fold or an intent moves only what it must. Every other box stays where it was, and what overlaps is pushed apart | **parked for the owner** on 2026-12-06 after two failed gates. Built on branch `steady-boxes` at `f6e9bd2`, pushed, in `.wt/steady-boxes`. What works: the unfold of the largest concept moves 0 of 10 other boxes (was 7), and since the fix round the fold row stays where it was clicked. What fails: `e2e-readable`, 2 of 2. See the handoff below and [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`). Not verified |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 and 18. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Now (2026-12-06, about 6:20 AM)
+### Handoff (2026-12-06, about 7:15 AM)
 
-- The second half of lane 14 (who is at work, on the page) is on `day-2` since `6650d2b`, gated and verified. See the [[Devlog]]. `main` does not have it yet.
-- Lane 18 is in a fix round. After it: the gate, a verifier with the held-back checks, then the merge.
-- Then lane 15.
-- Speed: a toggle's layout fell from about 200 ms to about 15 ms, but click to settled is still about 0.9 to 1.1 s, because every node is drawn again. A lane that draws only what changed would be the next polish. It needs a go.
+Done today, see the [[Devlog]]:
+
+- The second half of lane 14 (who is at work, on the page) is on `day-2` since `6650d2b`, gated and verified. `day-2` is pushed at its newest commit. `main` is still `011f074` and does not have it.
+- `e2e-fold` and `e2e-nested` run their block on this repo in the main checkout too (`2721464`).
+- Lane 15 has a draft note, [[thinking]].
+
+Parked, waits for the owner's word: lane 18.
+
+- First gate: `e2e-fold` failed 3 of 9 runs with "the header moved 516 px on fold", only on a fast machine. Measured cause: the unfolded concept was so tall that the fold row sat 4037 px down in a 900 px window, the script's click scrolled the pane by 514 px, and the page put it back 10 ms later.
+- Fix round (`e333467` to `f6e9bd2`): the fold row keeps its place and the proposals stand below it. 0 of 11 header fails, 706 tests.
+- Second gate: `e2e-readable` fails 2 of 2 at `f6e9bd2` with "the accepted intent intent-readable-proposal-4-for-the-calculator is not selected". It passes at `8265d10`, so the held row brought it. Cause not found yet.
+- Recommended: a third round by a fresh builder on that one failure, then the gate on a quiet machine (`e2e-fold` 10 times, `e2e-nested` and `e2e-readable` 5 times each), then a verifier with the held-back checks plus two more: the fold row moves 40 px or less, and the switch `STEADY_TUNING.on` set to false gives the old layout back.
+
+Nothing is running. No lane is in work.
+
+Next, in order:
+
+1. Lane 18's third round, on the owner's word.
+2. Lane 15 once 18 is in: parts A to C and E. Part D on the owner's yes.
+3. `main` to `day-2` on a word that names it. Run `e2e-extension` first, it was not run today.
+
+Also open:
+
+- Speed: a toggle's layout fell from about 200 ms to about 15 ms, but click to settled is still about 0.9 to 1.1 s on a quiet machine, because every node is drawn again. A lane that draws only what changed would be the next polish. It needs a go. The scripts print the lane's two targets (1000 and 800 ms) as met or not met and fail at 1500 ms.
+- Timings on 2026-12-06 were taken while programs outside the project used the CPU. Take them again on a quiet machine before reading much into them.
 - Extension leftovers with no lane yet: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
-- The run log of the day is `.runs/day-4/log.jsonl`.
+- The run log of the day is `.runs/day-4/log.jsonl`. Frames of lane 14: `.runs/day-4/frames-lane14/`. Frames of lane 18: `.wt/steady-boxes/.runs/frames-lane18/`, taken before the last fix commit.
 
 Open for the owner: `main` (it waits for a word that names it), pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`, `readable`, and now `agents-view`), and the calls below. Call 3 unblocks the most. Before `.wt/model-port` is pruned: it holds two spec files changed on 2026-11-29 and never committed (two intents moved to another concept). Nobody but the owner should keep or drop them.
 

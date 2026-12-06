@@ -458,3 +458,21 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 **Not verified.** Inside the editor panel. `e2e-extension` was not run. The first seconds after a server start read "nobody at work", see [[Known]].
 
 **Cost.** Builder: opus at high, 303k tokens, 70 minutes. Verifier: sonnet at medium, 121k tokens, 9 minutes.
+
+### 2026-12-06, about 7:15 AM  Lane 18 built, two gates failed, parked for the owner
+
+**What happened.** Lane 18 (steady boxes) was built on branch `steady-boxes`. A toggle no longer runs the layout engine: every box keeps its home place, and only what a grown box would overlap is pushed down or right. The first gate found a fault the builder had not: `e2e-fold` failed 3 of 9 runs on a fast machine. A fix round found the cause and went further, so the fold row now stays where it was clicked with the proposals below it. That change broke `e2e-readable`, 2 of 2. Two failed gates park a lane, so it waits at `f6e9bd2`. See the handoff on the [[Board]].
+
+**Why it matters.** The main promise holds in numbers: unfolding the largest concept of this repo moves 0 of 10 other boxes, where a full layout moved 7 by up to 1619 px. Folding everything gives every box back within 0 px. It is not merged because one older check fails.
+
+**Evidence.** At `8265d10`: `PASS all (169.6s) - 4 steps, 702 tests`, and wires, readable, live, edit, drift-marks, inferred, agents, glance PASS. `e2e-fold` 3 of 9 FAIL "the header moved 516 px on fold", all at 26 percent CPU or less. The page built from the base: 0 of 6. At `f6e9bd2`, as reported by the fix builder and not run again by the orchestrator: 706 tests, 0 of 11 header fails, `e2e-readable` FAIL 2 of 2.
+
+**Not verified.** Nothing of lane 18 went to a verifier. The switch that gives the old layout back was not tried after the fix round. Speed: the 1500 ms limit failed often that morning, on the lane and on `day-2` alike, while programs outside the project used the CPU.
+
+**Cost.** Builder: opus at high, 264k tokens, 77 minutes. Fix round: opus at high, 188k tokens, 69 minutes, against a 45 minute box.
+
+**Lessons.**
+
+- A speed target written into a lane note before anything was measured became an assertion that failed on the first busy machine. A target is printed as met or not met. Only a limit that was measured on the real machine fails a run.
+- A script's click on an element outside the window scrolls the pane to reach it, and React Flow puts the scroll back a few ms later. A position read in between is off by the scroll. It also showed a real fault: the thing a person clicks should not leave the window.
+- The CPU load read once at the start of a run says little. An editor outside the project was busy on and off all morning. For a timing, run the two builds in turn on the same machine, or wait for a quiet one.
