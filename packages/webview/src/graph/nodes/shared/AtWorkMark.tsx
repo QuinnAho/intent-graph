@@ -70,7 +70,7 @@ export function AtWorkMark(props: { active: boolean; label: string; title: strin
     place === 'node'
       ? { position: 'absolute', top: `${-T.markHeightPx / 2}px`, left: '50%', transform: 'translateX(-50%)', zIndex: 2 }
       : place === 'row'
-        ? { marginLeft: 'auto', height: `${T.markHeightPx - 2}px`, fontSize: '10px' }
+        ? { height: `${T.markHeightPx - 2}px`, fontSize: '10px' }
         : {};
   return (
     <span data-at-work={active ? 'active' : 'idle'} data-at-work-count={props.n} data-at-work-place={place} role="img" aria-label={props.title} title={props.title} style={{ ...look, ...at }}>

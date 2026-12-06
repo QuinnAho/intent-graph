@@ -19,8 +19,9 @@ export function toggleAgents(): void {
 
 /** Esc or a second click: close, and the focus goes back to the group */
 export function closeAgents(): void {
+  // the group is always there, so the focus moves before the row that held it goes away
+  groupButton()?.focus();
   useAgentsStore.getState().setOpen(false);
-  window.setTimeout(() => groupButton()?.focus(), 0);
 }
 
 /** a row: light up what the lane touches and fit the view to it. the same row again clears it. */

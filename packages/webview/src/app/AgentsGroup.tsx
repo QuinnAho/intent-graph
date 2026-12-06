@@ -1,5 +1,6 @@
 // the bar's "Agents" group (lane 14): always there, so who is at work is visible at all times.
 // "2 at work", "1 idle", or "nobody at work" dimmed. a click or Enter opens the list under the bar.
+// no "Agents" word in front: the pen and "at work" say it, and the bar keeps one row at 1440 on a first visit.
 // it also runs the one clock that keeps every "3 minutes ago" current without a reload.
 
 import { useEffect } from 'react';
@@ -9,7 +10,7 @@ import { useAgentsStore } from '../store/agents.js';
 import { agentsSummary } from './agents-model.js';
 import { toggleAgents } from './agents-actions.js';
 import { AGENTS_TUNING } from './agents-tuning.js';
-import { COUNT_BUTTON, GROUP, GROUP_HEAD, GROUP_LABEL } from './bar-styles.js';
+import { COUNT_BUTTON, GROUP, GROUP_HEAD } from './bar-styles.js';
 import { GLANCE_TUNING } from './glance-tuning.js';
 
 function useAgentsClock(): void {
@@ -29,7 +30,6 @@ export function AgentsGroup(props: { compact: boolean }): JSX.Element {
   return (
     <div role="group" aria-label="Agents: who is working on what" data-bar-group="agents" style={GROUP}>
       <span style={GROUP_HEAD}>
-        {props.compact ? null : <span className="ig-group-label" style={GROUP_LABEL}>Agents</span>}
         <button
           type="button"
           className="ig-bar-count"
@@ -37,7 +37,7 @@ export function AgentsGroup(props: { compact: boolean }): JSX.Element {
           data-agents-tone={s.tone}
           data-agents-at-work={s.atWork}
           data-agents-idle={s.idle}
-          data-agents-empty={s.empty}
+          data-agents-no-change={s.empty}
           aria-expanded={open}
           aria-controls="ig-agents-list"
           aria-disabled={empty}

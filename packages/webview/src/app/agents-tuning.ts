@@ -4,6 +4,8 @@ export const AGENTS_TUNING = {
   tickMs: 15000,
   /** a task longer than this is cut with an ellipsis, the full text stays in the title */
   taskCutChars: 120,
+  /** a pick moves the view to the lane's nodes over this long */
+  fitMs: 250,
   /** the list never takes more of the window's height than this, it scrolls inside */
   listMaxVh: 40,
   /** the "at work" mark, its icon and how far it sits above the node's top border */
