@@ -525,10 +525,11 @@ try {
   if (!(await stopServer(srv))) await fail('fixture server did not stop');
 
   // 2 this repo with the real report from the main checkout, when there is one
-  const mainRoot = resolve(root, '..', '..');
+  // the real report: this folder's own when run in the main checkout, else the main checkout two up from .wt/<lane>
+  const mainRoot = existsSync(join(root, '.runs', 'infer', 'latest.json')) ? root : resolve(root, '..', '..');
   const latest = join(mainRoot, '.runs', 'infer', 'latest.json');
   let repoNote = 'repo block skipped, no real report in the main checkout';
-  if (existsSync(latest) && mainRoot !== root) {
+  if (existsSync(latest)) {
     const named = String(JSON.parse(readFileSync(latest, 'utf8')).report ?? '');
     const reportPath = isAbsolute(named) ? named : join(mainRoot, named);
     const rwork = mkdtempSync(join(tmpdir(), 'intentgraph-fold-repo-'));
