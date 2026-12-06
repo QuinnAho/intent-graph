@@ -16,6 +16,8 @@ export interface FoldInfo {
   readonly key: string;
   readonly count: number;
   readonly open: boolean;
+  /** lane 18: where the row stands inside its concept while open, set by the layout. absent, it stands at the foot */
+  readonly rowTop?: number;
 }
 
 export const isFoldBox = (n: Pick<Node, 'id'>): boolean => n.id === FOLD_BOX_ID;
@@ -98,6 +100,16 @@ export function applyFold(nodes: ReadonlyArray<Node>, unfolded: ReadonlySet<stri
     });
   }
   return out;
+}
+
+/** the node with its fold row held at rowTop, or back at its foot when rowTop is undefined */
+export function withRowTop(n: Node, rowTop: number | undefined): Node {
+  const fold = foldOf(n);
+  if (!fold || fold.rowTop === rowTop) return n;
+  const next: { -readonly [K in keyof FoldInfo]: FoldInfo[K] } = { ...fold };
+  if (rowTop === undefined) delete next.rowTop;
+  else next.rowTop = rowTop;
+  return { ...n, data: { ...(n.data as Record<string, unknown>), fold: next } };
 }
 
 /** the fold to open so this node is shown, or null when it is shown already or is not a proposal */

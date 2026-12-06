@@ -35,6 +35,12 @@ export interface SteadyInput {
   readonly sizeOf: (n: Node) => { width: number; height: number };
   /** extra height at the foot of a box (the fold row, an open intent's code rows) */
   readonly footOf: (n: Node) => number;
+  /**
+   * the part of a box's foot that is a fold row and holds the place it had at home once its proposals show,
+   * with the room under it. the proposals then stand below the row, so the row a person clicked stays put.
+   * absent or 0, the whole foot stays at the box's foot.
+   */
+  readonly rowOf?: (n: Node) => number;
   /** a top-level box whose new top-level members stand beside it (the root fold box), else they go below the level */
   readonly freshBeside?: string;
 }
@@ -61,8 +67,10 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
   const out = new Map<string, Placement>();
   const sizes = new Map<string, { width: number; height: number }>();
   const nowSize = (m: Node): { width: number; height: number } => sizes.get(m.id) ?? sizeOf(m);
+  // where a held fold row stands inside its box, for the boxes whose proposals show
+  const rowTops = new Map<string, number>();
 
-  const level = (members: ReadonlyArray<Node>, nested: boolean, depth: number): void => {
+  const level = (members: ReadonlyArray<Node>, nested: boolean, depth: number, parent?: Node): void => {
     // children first, so each member knows its size now
     for (const m of members) {
       const kids = childrenOf.get(m.id);
@@ -73,7 +81,9 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
         if (foot > 0) sizes.set(m.id, { width: own.width, height: own.height + foot });
         continue;
       }
-      level(kids, true, depth + 1);
+      level(kids, true, depth + 1, m);
+      // a held row is no longer at the foot, the proposals below it are
+      const held = rowTops.has(m.id) ? (input.rowOf?.(m) ?? 0) : 0;
       let right = 0;
       let bottom = 0;
       for (const k of kids) {
@@ -86,7 +96,7 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
       // a box never ends smaller than at home, so with nothing open it is its home size to the pixel
       sizes.set(m.id, {
         width: Math.max(was?.width ?? 0, own.width, right + t.groupPad),
-        height: Math.max(was?.height ?? 0, bottom + t.groupPad + foot),
+        height: Math.max(was?.height ?? 0, bottom + t.groupPad + foot - held),
       });
     }
 
@@ -126,13 +136,22 @@ export function steadyLayout(input: SteadyInput, t: SteadyTuning): Map<string, P
       const p = pushed.get(m.id);
       if (!p) continue;
       const size = sizes.get(m.id);
-      out.set(m.id, size ? { position: p, size } : { position: p });
+      const rowTop = rowTops.get(m.id);
+      out.set(m.id, size ? { position: p, size, ...(rowTop !== undefined ? { rowTop } : {}) } : { position: p });
       bottom = Math.max(bottom, p.y + nowSize(m).height);
     }
     if (fresh.length === 0 || beside) return;
 
-    // inside a concept: below the declared children, so they push nothing in their own level
-    const y0 = atHome.length > 0 ? bottom + t.bandGap : t.edgePad + (nested ? t.groupHeader : 0);
+    // inside a concept: below the declared children, so they push nothing in their own level. with a held
+    // row: the row stays where it stood at home, or just under the declared children when they grew past it
+    const row = parent ? (input.rowOf?.(parent) ?? 0) : 0;
+    const homeHeight = parent ? home.get(parent.id)?.size.height : undefined;
+    let y0 = atHome.length > 0 ? bottom + t.bandGap : t.edgePad + (nested ? t.groupHeader : 0);
+    if (parent && row > 0 && homeHeight !== undefined) {
+      const rowTop = Math.max(homeHeight - footOf(parent), atHome.length > 0 ? bottom + t.groupPad : 0);
+      rowTops.set(parent.id, rowTop);
+      y0 = rowTop + row + t.rowGapPx;
+    }
     for (const [id, position] of stack(t.edgePad + (nested ? t.groupPad : 0), y0)) {
       const size = sizes.get(id);
       out.set(id, size ? { position, size } : { position });

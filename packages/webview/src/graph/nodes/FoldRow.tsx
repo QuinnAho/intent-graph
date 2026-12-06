@@ -64,12 +64,14 @@ export function FoldButton(props: { fold: FoldInfo }): JSX.Element {
   );
 }
 
-/** the row as the concept draws it, held at the concept's foot */
+/** the row as the concept draws it, at the concept's foot, or where the layout holds it while open */
 export function ConceptFoldRow(props: { fold: FoldInfo | null }): JSX.Element | null {
   if (!props.fold || props.fold.count === 0) return null;
   const inset = VIEW_TUNING.groupPad / 2;
+  // open, the row holds the place it had folded (lane 18), so the proposals stand below it
+  const at = props.fold.rowTop !== undefined ? { top: `${props.fold.rowTop}px` } : { bottom: `${FOLD_TUNING.rowGapPx}px` };
   return (
-    <div style={{ position: 'absolute', left: `${inset}px`, right: `${inset}px`, bottom: `${FOLD_TUNING.rowGapPx}px` }}>
+    <div style={{ position: 'absolute', left: `${inset}px`, right: `${inset}px`, ...at }}>
       <FoldButton fold={props.fold} />
     </div>
   );

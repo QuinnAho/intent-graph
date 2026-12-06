@@ -27,7 +27,7 @@ import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
 import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
 import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
-import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, withoutFoldBox } from '../graph/fold-model.js';
+import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, withRowTop, withoutFoldBox } from '../graph/fold-model.js';
 import { inferredOf } from '../app/inferred-model.js';
 import { applyNest, nestFootPx, nestOf, nestShape } from '../graph/nest-model.js';
 import { useUiStore } from '../store/ui-slice.js';
@@ -344,7 +344,9 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
       const p = homePlaced.get(n.id);
       if (p) home.set(n.id, { position: p.position, size: p.size ?? sizeOf(n) });
     }
-    return steadyLayout({ nodes: group, home, sizeOf, footOf: nestedOpts.footOf, freshBeside: FOLD_BOX_ID }, { ...VIEW_TUNING, ...STEADY_TUNING, bandGap: FOLD_TUNING.bandGap, edgePad: LAYOUT_TUNING.padding });
+    // a concept's foot is its fold row, which holds its place when the proposals show
+    const rowOf = (n: Node): number => (n.type === 'concept' ? nestedOpts.footOf(n) : 0);
+    return steadyLayout({ nodes: group, home, sizeOf, footOf: nestedOpts.footOf, rowOf, freshBeside: FOLD_BOX_ID },{ ...VIEW_TUNING, ...STEADY_TUNING, bandGap: FOLD_TUNING.bandGap, edgePad: LAYOUT_TUNING.padding });
   };
 
   const placed = new Map<string, Placement>();
@@ -359,7 +361,7 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
       if (!p) continue;
       const topLevel = n.parentId === undefined || !ids.has(n.parentId);
       const position = topLevel ? { x: p.position.x, y: p.position.y + offsetY } : p.position;
-      placed.set(n.id, p.size ? { position, size: p.size } : { position });
+      placed.set(n.id, { ...p, position });
       if (topLevel) bottom = Math.max(bottom, position.y + (p.size ?? sizeOf(n)).height);
     }
     offsetY = bottom + VIEW_TUNING.specCodeGap;
@@ -375,7 +377,7 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
         delete open.height;
         return open;
       }
-      if (p.size) return { ...n, position: p.position, width: p.size.width, height: p.size.height };
+      if (p.size) return { ...withRowTop(n, p.rowTop), position: p.position, width: p.size.width, height: p.size.height };
       if (!isSpec(n)) return { ...n, position: p.position };
       // a node that was open had its height from the layout, closed it takes its own height again
       const closed: Node = { ...n, position: p.position, width: sizeOf(n).width };

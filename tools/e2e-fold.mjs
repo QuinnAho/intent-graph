@@ -290,6 +290,36 @@ const headerAt = (p, id) => p.evaluate((nid) => {
   const r = el.getBoundingClientRect();
   return { x: r.left, y: r.top };
 }, id);
+// lane 18: two clicks on one unmoved mouse position unfold and fold a row, and the row moves ANCHOR_PX or less
+// each time. a concept's proposals stand below its row. waits on the row's open state and a settled layout.
+const rowBox = (p, key) => p.evaluate((k) => {
+  const r = document.querySelector(`[data-fold-row="${k}"]`)?.getBoundingClientRect();
+  return r ? { x: r.left, y: r.top, w: r.width, h: r.height, open: document.querySelector(`[data-fold-row="${k}"]`).getAttribute('data-fold-open') } : null;
+}, key);
+async function rowStays(p, key, what, kids = []) {
+  const r0 = await rowBox(p, key);
+  if (!r0 || r0.open !== 'false') await fail(`${what}: row ${key} is ${JSON.stringify(r0)}, want a folded row`);
+  const at = { x: Math.round(r0.x + r0.w / 2), y: Math.round(r0.y + r0.h / 2) };
+  const clickAndWait = async (open) => {
+    await p.mouse.click(at.x, at.y);
+    await p.waitForFunction(([k, o]) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === o, [key, open], { timeout: STOP_LIMIT_MS }).catch(() => {});
+    await settled(p);
+    return rowBox(p, key);
+  };
+  const r1 = await clickAndWait('true');
+  if (r1?.open !== 'true') await fail(`${what}: a click at ${at.x},${at.y} did not unfold ${key}`);
+  // the canvas draws only what is in view, so read the drawn ones. none drawn with the row in view is a fail too
+  const tops = await p.evaluate((ids) => ids.map((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.getBoundingClientRect().top).filter((v) => v !== undefined), kids);
+  if (kids.length && !tops.length) await fail(`${what}: unfolding ${key} drew none of its ${kids.length} proposals`);
+  if (kids.length && Math.min(...tops) < r1.y + r1.h) await fail(`${what}: a proposal of ${key} starts at ${Math.round(Math.min(...tops))}, above the row's foot ${Math.round(r1.y + r1.h)}`);
+  const below = kids.length ? Math.round(Math.min(...tops) - (r1.y + r1.h)) : null;
+  const unfoldMove = Math.round(Math.hypot(r1.x - r0.x, r1.y - r0.y));
+  const r2 = await clickAndWait('false');
+  if (r2?.open !== 'false') await fail(`${what}: a second click on the same spot ${at.x},${at.y} did not fold ${key}, the row is at ${Math.round(r1.x)},${Math.round(r1.y)}`);
+  const foldMove = Math.round(Math.hypot(r2.x - r1.x, r2.y - r1.y));
+  if (unfoldMove > ANCHOR_PX || foldMove > ANCHOR_PX) await fail(`${what}: the row of ${key} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, limit ${ANCHOR_PX}: ${JSON.stringify({ r0, r1, r2 })}`);
+  return `row ${key} at ${Math.round(r0.x)},${Math.round(r0.y)} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, two clicks at ${at.x},${at.y}${below === null ? '' : `, proposals from ${below} px below it`}`;
+}
 
 try {
   if (!args.includes('--no-build')) {
@@ -371,6 +401,12 @@ try {
   if ((await page.evaluate(readFold)).drawnInferred !== 0) await fail('a second click did not fold');
   if (Math.hypot(h2.x - h0.x, h2.y - h0.y) > ANCHOR_PX) await fail(`the header moved ${Math.round(Math.hypot(h2.x - h0.x, h2.y - h0.y))} px on fold`);
   console.log(`ok click (${secs()}s) - unfold drew proposals below the declared ones, row "fold ${IN_CONCEPT} inferred", header moved ${Math.round(moved)} px, a second click folded`);
+  if (STEADY) {
+    const inConcept = all.filter((p) => p.belongs_under).map((p) => `inferred:${p.id}`);
+    const cs = await rowStays(page, CONCEPT, 'fixture', inConcept);
+    const bs = await rowStays(page, ROOT_BOX, 'fixture');
+    console.log(`ok row stays (${secs()}s) - ${cs}. ${bs}`);
+  }
 
   // keys: Enter and Space on the focused row, and Tab reaches every row with the focus ring
   await page.locator(`[data-fold-row="${CONCEPT}"]`).focus();
@@ -739,6 +775,12 @@ try {
       const back2 = placesDiff(onlySpec(home), onlySpec(homeNow));
       const codeBack = codeShift(home, homeNow);
       if (back2.worst > BACK_PX || codeBack.n === 0 || Math.max(Math.abs(codeBack.min), Math.abs(codeBack.max), codeBack.sideways) > BACK_PX) await fail(`lane 18: folding all left a node off home, spec ${back2.worst} px (${back2.what}), code ${JSON.stringify(codeBack)}`);
+      // the row stays where it was clicked, for the biggest concept and the root box, from the fitted view
+      await fitAll(rp);
+      const bigKids = shape.graph.nodes.filter((n) => n.inferred && shape.parents[n.id] === biggest.key).map((n) => n.id);
+      const rowNotes = [await rowStays(rp, biggest.key, 'repo', bigKids)];
+      if (rf.rows.some((r) => r.key === ROOT_BOX)) rowNotes.push(await rowStays(rp, ROOT_BOX, 'repo'));
+      console.log(`ok repo row stays (${secs()}s) - ${rowNotes.join('. ')}`);
       steadyNote = `lane 18 unfold of ${biggest.key} moved ${m.moved} of ${m.others} others, at most ${m.most} px, ${biggest.key} then ${second.key} equals the other order within ${order.worst} px, home back within ${Math.max(back1.worst, back2.worst)} px, unfold median ${unfoldMedian} ms, target ${UNFOLD_TARGET_MS} ${unfoldMedian <= UNFOLD_TARGET_MS ? 'met' : 'not met'}`;
       console.log(`ok steady (${secs()}s) - ${steadyNote}`);
       // the time limit last, so a slow machine still shows every check above

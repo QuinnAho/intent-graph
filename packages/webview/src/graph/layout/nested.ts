@@ -21,6 +21,8 @@ export interface Placement {
   readonly position: { x: number; y: number };
   /** set on parents only, the size that holds their children */
   readonly size?: { width: number; height: number };
+  /** lane 18: the top of a fold row that holds its home place inside the box, set only while its proposals show */
+  readonly rowTop?: number;
 }
 
 /** lane 12: room at a box's foot, and bands laid out one below the other in a level */
