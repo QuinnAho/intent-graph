@@ -2,7 +2,7 @@
 lane: agents-view
 branch: agents-view
 worktree: .wt/agents-view
-status: in work since 2026-12-06
+status: merged into day-2 on 2026-12-06
 go: owner, 2026-11-27
 ---
 # Lane 14, second half: who is working on what, on the page
@@ -135,4 +135,17 @@ The builder's record:
 
 ## Results
 
+Merged into `day-2` on 2026-12-06 as `6650d2b`. Builder head `8559cb1`, 19 files, all inside the list.
+
+- Gate on `8559cb1` in the lane checkout: `PASS all (77.5s) - 4 steps, 705 tests`, `PASS e2e-agents-view (69s)`.
+- Verifier (did not build it, 19 held-back checks, own scripts against the running app, CPU at 96 to 100 percent): 17 pass, 0 fail, 2 not proven.
+- Not proven: inside the editor panel (not run). And on a server just started the bar read "nobody at work" for 7.1 and 8.0 s before the first read of the worktrees landed, on a pegged CPU.
+- Gate on `day-2` after the merge: `PASS all (159.2s) - 4 steps, 705 tests`, and `e2e-agents-view`, `e2e-agents`, `e2e-glance`, `e2e-live`, `e2e-edit`, `e2e-wires`, `e2e-drift-marks`, `e2e-inferred`, `e2e-fold`, `e2e-readable` PASS. `e2e-nested` failed its 1500 ms limit once at 100 percent CPU (1684 ms) and passed alone at 10 percent (median 1143 ms, the base measured 1149 that morning).
+- Not run: `e2e-extension`, it opens a window.
+
 ## Orchestrator's check
+
+Seen by the orchestrator: the builder's frames of the list, a picked lane, two lanes on one node and this repo, and the verifier's frames at 480 px and of an open intent with a marked row. On this repo the bar read "2 at work" and the list named the two lanes that were being built at that moment. It also showed an old worktree with two changes nobody had committed, which is what the list is for.
+
+Left open, now under [[Known]]: the first seconds after a start, the task cut at 200 characters by the server, the role taken from the newest log line whatever its kind, and the editor panel.
+

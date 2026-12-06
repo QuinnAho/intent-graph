@@ -446,3 +446,15 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 **Evidence.** Main checkout, alone, quiet machine: `PASS e2e-nested (94.4s)`, repo block with click to settled median 1149 ms of 899, 983, 1149, 1310, 1628. `PASS e2e-fold (52.1s)`, repo 66 proposals folded into 6 rows, unfold of the largest concept 783 to 1126 ms over 5. `PASS all (98s) - 4 steps, 688 tests`. Frames of lane 13's merged state: 11 under `.runs/frames-lane13` (not in git), two looked at by the orchestrator.
 
 **Notes.** The Board lost its finished items and its Known list moved to [[Known]], because the notes read at every start had grown past their budget.
+
+### 2026-12-06, about 6:20 AM  Lane 14, second half: who is at work, on the page and on day-2
+
+**What happened.** The page now draws what the first half put in `/graph.json`. The bar has a group that reads "2 at work", "1 idle" or "nobody at work". A click opens a list under the bar: one row per lane with its task or branch, role and model, how long ago, its files and what it touches on the graph. Lanes with no changes fold into one line. A node or a code row a lane touches carries a pen mark, filled when at work and dashed when idle, never the robot. A click on a row lights that lane's nodes and dims the rest. Merged into `day-2` as `6650d2b`. See [[agents-view]].
+
+**Why it matters.** The owner asked to see which agent is working on what at all times. On this repo the first look showed the two lanes being built that morning, and an old worktree holding two changes nobody had committed.
+
+**Evidence.** Lane head `8559cb1`: `PASS all - 4 steps, 705 tests`, `PASS e2e-agents-view`. Verifier with 19 held-back checks: 17 pass, 0 fail, 2 not proven. `day-2` after the merge: `PASS all (159.2s) - 4 steps, 705 tests` and 11 end-to-end scripts PASS, `e2e-nested` on its second run (first run 1684 ms against 1500 at 100 percent CPU, then 1143 ms at 10 percent).
+
+**Not verified.** Inside the editor panel. `e2e-extension` was not run. The first seconds after a server start read "nobody at work", see [[Known]].
+
+**Cost.** Builder: opus at high, 303k tokens, 70 minutes. Verifier: sonnet at medium, 121k tokens, 9 minutes.

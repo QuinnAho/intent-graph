@@ -13,18 +13,19 @@ The owner on 2026-11-27, paraphrased: editing on the graph has to be easy and in
 
 | Lane | What | Status |
 |---|---|---|
-| 18 steady boxes | Opening a fold or an intent moves only what it must. Every other box stays where it was, and what overlaps is pushed apart | in work since 2026-12-06 in `.wt/steady-boxes`, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
-| 14 agents on the graph, second half | Draw which lane or agent is changing which code, and which intents that touches: a group in the bar, a list, a mark on the nodes. Live detail from editor hooks later, and a hook needs the owner's yes | in work since 2026-12-06 in `.wt/agents-view`, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). "Since when" needs one more field in the data |
+| 18 steady boxes | Opening a fold or an intent moves only what it must. Every other box stays where it was, and what overlaps is pushed apart | built in `.wt/steady-boxes`, in a fix round since 2026-12-06, about 6 AM. The unfold of the largest concept moves 0 of 10 other boxes (was 7). Open: a fold that now and then moves the header, and the clicked fold row ends up far below. See [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`). Not verified yet |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 and 18. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Now (2026-12-06, about 4 AM)
+### Now (2026-12-06, about 6:20 AM)
 
-- Two builders are at work, one on lane 18 and one on lane 14, both from `bb59fbd`. Each gets the gate on its committed head and a verifier that did not build it, then merges into `day-2`.
+- The second half of lane 14 (who is at work, on the page) is on `day-2` since `6650d2b`, gated and verified. See the [[Devlog]]. `main` does not have it yet.
+- Lane 18 is in a fix round. After it: the gate, a verifier with the held-back checks, then the merge.
 - Then lane 15.
+- Speed: a toggle's layout fell from about 200 ms to about 15 ms, but click to settled is still about 0.9 to 1.1 s, because every node is drawn again. A lane that draws only what changed would be the next polish. It needs a go.
 - Extension leftovers with no lane yet: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
 - The run log of the day is `.runs/day-4/log.jsonl`.
 
-Open for the owner: pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`, `readable`), and the calls below. Call 3 unblocks the most.
+Open for the owner: `main` (it waits for a word that names it), pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`, `readable`, and now `agents-view`), and the calls below. Call 3 unblocks the most. Before `.wt/model-port` is pruned: it holds two spec files changed on 2026-11-29 and never committed (two intents moved to another concept). Nobody but the owner should keep or drop them.
 
 ## Waiting on the owner
 

@@ -27,6 +27,14 @@ Faults and limits that are known and still open. Moved out of the [[Board]] on 2
 - What a real git leaves behind when it is killed at the 3 second limit in the middle of a write is not tested. With a slow fake git: no process and no lock file left.
 - The live server picks a new port each run, and the page remembers "legend closed" per address. So the legend very likely opens again on every start. Reasoned, not yet seen by running it twice. A stable address per workspace would fix it.
 
+## Agents on the page
+
+- On a server just started the bar reads "nobody at work" until the first read of the worktrees lands: 7 to 8 s on a pegged CPU, seen by the lane 14 verifier. The data cannot say "not read yet", so the page cannot either. One more field would fix it.
+- The server cuts a task at 200 characters, so the title of a long task never holds all of it. Lane 15 wants the task in full.
+- The role and model of a lane come from its newest run log line, whatever wrote it. A merged lane can read "merge" where a person expects "builder".
+- A picked lane and an open list are not kept over a reload.
+- The agents group, list and mark were not tried inside the editor panel.
+
 ## The page
 
 - Two constraint wires cross each other on this repo's first view. One pin per node gives the layout nothing to order them by.
