@@ -15,7 +15,7 @@ The owner on 2026-11-27, paraphrased: editing on the graph has to be easy and in
 |---|---|---|
 | 18 steady boxes | Opening a fold or an intent moves only what it must. Every other box stays where it was, and what overlaps is pushed apart | in work since 2026-12-06 in `.wt/steady-boxes`, see [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`) |
 | 14 agents on the graph, second half | Draw which lane or agent is changing which code, and which intents that touches: a group in the bar, a list, a mark on the nodes. Live detail from editor hooks later, and a hook needs the owner's yes | in work since 2026-12-06 in `.wt/agents-view`, see [[agents-view]] (held-back checks in `.runs/night-2/held-out/agents-draw.md`). "Since when" needs one more field in the data |
-| 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 |
+| 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 and 18. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
 ### Now (2026-12-06, about 4 AM)
 
