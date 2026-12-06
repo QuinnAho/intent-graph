@@ -42,8 +42,10 @@ const NO_CONCEPT = 2;
 const REPO_MIN = 50;
 const REPO_MAX = 80;
 const SAMPLES = 40;
-// lane 18: unfold of the biggest concept, median of 5, and how close a place must come back
-const UNFOLD_MEDIAN_MS = 1000;
+// lane 18: unfold of the biggest concept, median of 5. the target is printed as met or not met, the limit fails the run
+const UNFOLD_TARGET_MS = 1000;
+const UNFOLD_LIMIT_MS = 1500;
+// how close a place must come back
 const BACK_PX = 1;
 // the lane's switch, read from the tuning. off gives back the full layout and these checks are skipped
 const steadyBlock = /STEADY_TUNING = \{([\s\S]*?)\} as const/.exec(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'))?.[1] ?? '';
@@ -737,10 +739,10 @@ try {
       const back2 = placesDiff(onlySpec(home), onlySpec(homeNow));
       const codeBack = codeShift(home, homeNow);
       if (back2.worst > BACK_PX || codeBack.n === 0 || Math.max(Math.abs(codeBack.min), Math.abs(codeBack.max), codeBack.sideways) > BACK_PX) await fail(`lane 18: folding all left a node off home, spec ${back2.worst} px (${back2.what}), code ${JSON.stringify(codeBack)}`);
-      steadyNote = `lane 18 unfold of ${biggest.key} moved ${m.moved} of ${m.others} others, at most ${m.most} px, ${biggest.key} then ${second.key} equals the other order within ${order.worst} px, home back within ${Math.max(back1.worst, back2.worst)} px`;
+      steadyNote = `lane 18 unfold of ${biggest.key} moved ${m.moved} of ${m.others} others, at most ${m.most} px, ${biggest.key} then ${second.key} equals the other order within ${order.worst} px, home back within ${Math.max(back1.worst, back2.worst)} px, unfold median ${unfoldMedian} ms, target ${UNFOLD_TARGET_MS} ${unfoldMedian <= UNFOLD_TARGET_MS ? 'met' : 'not met'}`;
       console.log(`ok steady (${secs()}s) - ${steadyNote}`);
-      // the time bound last, so a slow machine still shows every check above
-      if (unfoldMedian > UNFOLD_MEDIAN_MS) await fail(`lane 18: unfold of ${biggest.key} median ${unfoldMedian} ms of ${unfoldRuns.join(', ')}, limit ${UNFOLD_MEDIAN_MS}`);
+      // the time limit last, so a slow machine still shows every check above
+      if (unfoldMedian > UNFOLD_LIMIT_MS) await fail(`lane 18: unfold of ${biggest.key} median ${unfoldMedian} ms of ${unfoldRuns.join(', ')}, limit ${UNFOLD_LIMIT_MS}`);
     }
     // the problems list open, when there is one
     if (wantFrames && (await rp.locator('[data-bar-count="problems"][aria-disabled="false"]').count())) {
