@@ -33,6 +33,8 @@ export function wayOf(a: HomeBox, b: HomeBox): 'down' | 'right' | null {
  * a pushed box pushes the next one on.
  */
 export function pushApart(boxes: ReadonlyArray<HomeBox>, gap: number): Map<string, PushedPlace> {
+  // nothing grew: home as it is. the code block has thousands of boxes and none of them ever grows
+  if (boxes.every((b) => b.nowWidth === b.width && b.nowHeight === b.height)) return new Map(boxes.map((b) => [b.id, { x: b.x, y: b.y }]));
   const order = [...boxes].sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const at = new Map(order.map((b) => [b.id, { x: b.x, y: b.y }]));
   // positions only grow, down or right, so a pass per box is room enough. the cap keeps an odd input from looping
