@@ -39,6 +39,19 @@ export const NEST_TUNING = {
   revealMs: 200,
 } as const;
 
+// steady boxes (lane 18): opening a fold or an intent moves only what it must
+export const STEADY_TUNING = {
+  // off gives back the full layout on every toggle, as before lane 18
+  on: true,
+  // the least room between a box and one it pushed, px. a pair that sat closer at home keeps its home gap
+  gapPx: 64,
+  // unfolded proposals stand in one column up to this many, then in two columns of even length
+  columnRows: 8,
+  // room between the two columns, and between two proposals in a column, px
+  columnGapPx: 64,
+  rowGapPx: 32,
+} as const;
+
 // fitting the graph to the canvas, the first time, on F and when the canvas changes size
 export const FIT_TUNING = {
   padding: 0.2,

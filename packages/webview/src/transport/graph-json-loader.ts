@@ -22,8 +22,10 @@ import { useGraphStore } from '../store/graph-slice.js';
 import { runLayout, type LayoutNodeInput, type LayoutEdgeInput } from '../graph/layout/index.js';
 import { getLayoutSize } from '../graph/layout/sizing.js';
 import { idsInParentLoop } from '../graph/parent-loops.js';
-import { layoutNested, parentsFirst, type Placement, type RunLayout } from '../graph/layout/nested.js';
+import { layoutNested, parentsFirst, type NestedOptions, type Placement, type RunLayout } from '../graph/layout/nested.js';
 import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
+import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
+import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
 import { FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, withoutFoldBox } from '../graph/fold-model.js';
 import { inferredOf } from '../app/inferred-model.js';
@@ -331,16 +333,26 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
     return isSpec(n) ? { width: VIEW_TUNING.specNodeWidth, height: getLayoutSize(n).height } : getLayoutSize(n);
   };
 
+  // lane 18: home is the layout with every fold and intent closed. a toggle only places from home, no engine run
+  const homeGroups = STEADY_TUNING.on ? splitHome(nodes, isSpec) : null;
+  const blockLayout = async (slot: number, group: Node[]): Promise<Map<string, Placement>> => {
+    if (!homeGroups) return layoutBlock(String(slot), group, edges, sizeOf, nestedOpts);
+    const homeGroup = homeGroups[slot] ?? [];
+    const homePlaced = await layoutBlock(String(slot), homeGroup, edges, sizeOf, nestedOpts);
+    const home = new Map<string, HomePlace>();
+    for (const n of homeGroup) {
+      const p = homePlaced.get(n.id);
+      if (p) home.set(n.id, { position: p.position, size: p.size ?? sizeOf(n) });
+    }
+    return steadyLayout({ nodes: group, home, sizeOf, footOf: nestedOpts.footOf }, { ...VIEW_TUNING, ...STEADY_TUNING, bandGap: FOLD_TUNING.bandGap, edgePad: LAYOUT_TUNING.padding });
+  };
+
   const placed = new Map<string, Placement>();
   let offsetY = 0;
   for (const [slot, group] of groups.entries()) {
     if (group.length === 0) continue;
     const ids = new Set(group.map((n) => n.id));
-    const run: RunLayout = (layoutNodes: LayoutNodeInput[], layoutEdges: LayoutEdgeInput[]) => runLayout(layoutNodes, layoutEdges);
-    const inner = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
-    const key = layoutKey(group, inner, sizeOf, nestedOpts);
-    const groupPlaced = blockLayouts.get(String(slot), key) ?? (await layoutNested(group, inner, sizeOf, run, VIEW_TUNING, nestedOpts));
-    blockLayouts.set(String(slot), key, groupPlaced);
+    const groupPlaced = await blockLayout(slot, group);
     let bottom = offsetY;
     for (const n of group) {
       const p = groupPlaced.get(n.id);
@@ -371,4 +383,23 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
       return closed;
     }),
   );
+}
+
+/** one block laid out by the engine, or the cached layout when its nodes, sizes and wires did not change */
+async function layoutBlock(slot: string, group: ReadonlyArray<Node>, edges: ReadonlyArray<Edge>, sizeOf: (n: Node) => { width: number; height: number }, opts: NestedOptions): Promise<Map<string, Placement>> {
+  const ids = new Set(group.map((n) => n.id));
+  const run: RunLayout = (layoutNodes: LayoutNodeInput[], layoutEdges: LayoutEdgeInput[]) => runLayout(layoutNodes, layoutEdges);
+  const inner = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  const key = layoutKey(group, inner, sizeOf, opts);
+  const hit = blockLayouts.get(slot, key);
+  if (hit) return hit;
+  const laid = group.length > 0 ? await layoutNested(group, inner, sizeOf, run, VIEW_TUNING, opts) : new Map<string, Placement>();
+  blockLayouts.set(slot, key, laid);
+  return laid;
+}
+
+/** the shown nodes of each block with every fold and intent closed: the spec block, then the code block */
+function splitHome(nodes: ReadonlyArray<Node>, isSpec: (n: Node) => boolean): [Node[], Node[]] {
+  const shown = applyNest(applyFold(nodes, new Set()), new Set()).filter((n) => n.hidden !== true);
+  return [shown.filter(isSpec), shown.filter((n) => !isSpec(n))];
 }
