@@ -16,11 +16,14 @@ interface AgentsState {
   /** the folded line of worktrees with no changes shows their names */
   readonly emptyOpen: boolean;
   readonly now: number;
+  /** the view fits these nodes once, seq bumps each time */
+  readonly fitAsk: { readonly ids: ReadonlyArray<string>; readonly seq: number } | null;
   setAgents(agents: ReadonlyArray<AgentLane>, nodes: ReadonlyArray<Node>): void;
   setOpen(open: boolean): void;
   setPick(pick: PickView | null): void;
   setEmptyOpen(open: boolean): void;
   tick(now: number): void;
+  askFit(ids: ReadonlyArray<string>): void;
 }
 
 const sameLanes = (a: ReadonlyArray<AgentLane>, b: ReadonlyArray<AgentLane>): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -42,4 +45,6 @@ export const useAgentsStore = create<AgentsState>((set) => ({
   setPick: (pick) => set({ pick }),
   setEmptyOpen: (emptyOpen) => set((s) => (s.emptyOpen === emptyOpen ? s : { emptyOpen })),
   tick: (now) => set({ now }),
+  fitAsk: null,
+  askFit: (ids) => set((s) => ({ fitAsk: { ids, seq: (s.fitAsk?.seq ?? 0) + 1 } })),
 }));
