@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { GraphCanvas } from '../graph/GraphCanvas.js';
 import { openDetails, openNodeMenu, openPaneMenu, renameNode } from './direct-edit-actions.js';
 import { directKey } from './direct-edit-model.js';
-import { acceptProposal, dismissProposal, focusWhenDrawn } from './inferred-actions.js';
+import { acceptProposal, dismissProposal, focusWhenDrawn, keepFocusThroughUpdate } from './inferred-actions.js';
 import { INFERRED_MENU_KIND, inferredKey, inferredOf, isInferredId } from './inferred-model.js';
 import { pruneSettling } from './next-proposal-model.js';
 import { NEXT_TUNING } from '../graph/view-tuning.js';
@@ -302,10 +302,14 @@ export function App(): JSX.Element {
     return () => window.clearTimeout(t);
   }, [pendingSelect]);
 
-  // lane 19: a settled proposal stays dim until the update takes it away
+  // lane 19: a settled proposal stays dim until the update takes it away. the html element carries the
+  // selected ids of the store for scripts, a node outside the window is selected but not in the page
   useEffect(() => {
     const ui = useUiStore.getState();
     ui.setSettling(pruneSettling(ui.settling, nodes));
+    document.documentElement.dataset['selected'] = nodes.filter((n) => n.selected === true).map((n) => n.id).join(' ');
+    // the update after a press draws the nodes again, the focus stays on the next proposal
+    window.requestAnimationFrame(keepFocusThroughUpdate);
   }, [nodes]);
 
   useLiveUpdates(live);

@@ -27,15 +27,31 @@ function canWrite(): boolean {
   return false;
 }
 
-/** the keyboard focus on a node, once it is drawn. a node outside the window is not in the page yet */
+/** the keyboard focus on a node, once it is drawn. a node outside the window is not in the page yet, and one drawn again by an update is hidden for a moment */
 export function focusWhenDrawn(id: string | null, frames: number = NEXT_TUNING.focusFrames): void {
   if (!id) return;
   const el = Array.from(document.querySelectorAll<HTMLElement>('.react-flow__node')).find((e) => e.getAttribute('data-id') === id);
-  if (el) {
-    el.focus({ preventScroll: true });
+  el?.focus({ preventScroll: true });
+  if (el && document.activeElement === el) return;
+  if (frames > 0) window.requestAnimationFrame(() => focusWhenDrawn(id, frames - 1));
+}
+
+// where the page put the focus after the last press. the live update that takes the pressed node away draws
+// the nodes again and the focus falls to the page body, so it goes back here
+let keptFocus: { readonly id: string; readonly selected: string | null } | null = null;
+
+/** after an update: the focus back on the next proposal (or the concept), while the selection is still the page's pick */
+export function keepFocusThroughUpdate(): void {
+  if (!keptFocus) return;
+  const active = document.activeElement;
+  if (active !== null && active !== document.body) return;
+  const selected = useGraphStore.getState().nodes.filter((n) => n.selected === true).map((n) => n.id);
+  const still = keptFocus.selected === null ? selected.length === 0 : selected.length === 1 && selected[0] === keptFocus.selected;
+  if (!still) {
+    keptFocus = null;
     return;
   }
-  if (frames > 0) window.requestAnimationFrame(() => focusWhenDrawn(id, frames - 1));
+  focusWhenDrawn(keptFocus.id);
 }
 
 function selectOnlyOrNone(id: string | null): void {
@@ -52,6 +68,7 @@ function moveOn(id: string): void {
   ui.setSettling(new Set([...ui.settling, id]));
   ui.setPagePick(step.select);
   selectOnlyOrNone(step.select);
+  keptFocus = step.focus !== null ? { id: step.focus, selected: step.select } : null;
   window.setTimeout(() => focusWhenDrawn(step.focus), 0);
 }
 
@@ -61,6 +78,7 @@ function goBack(id: string, text: string): void {
   ui.setSettling(new Set([...ui.settling].filter((x) => x !== id)));
   ui.setPagePick(id);
   selectOnlyOrNone(id);
+  keptFocus = { id, selected: id };
   window.setTimeout(() => focusWhenDrawn(id), 0);
   ui.showNotice(text, 'refused', false);
 }
