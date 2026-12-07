@@ -45,8 +45,13 @@ export const STEADY_TUNING = {
   on: true,
   // the least room between a box and one it pushed, px. a pair that sat closer at home keeps its home gap
   gapPx: 64,
-  // unfolded proposals stand in one column up to this many, then in two columns of even length
-  columnRows: 8,
+  // unfolded proposals stand in one column up to this many, then in two columns of even length. 24 puts every concept
+  // of this repo (16 at most) in one column, which a narrow panel shows and which pushes no neighbour sideways.
+  // the old value is 8. largest concept, 16 proposals, start view at zoom 0.7, measured in the polish round:
+  // two columns 982 by 1520, one column 498 by 2546. 0 of 10 other boxes moved either way. code block drops 936 or 1962 px.
+  // whole proposals, view panned so the row is at the top: at 1440 by 900 16 of 16 in two columns, 8 of 16 in one.
+  // at 700 by 900 0 of 16 either way, the one column is cut by the right edge too and the second is not drawn
+  columnRows: 24,
   // room between the two columns, and between two proposals in a column, px
   columnGapPx: 64,
   rowGapPx: 32,
