@@ -175,3 +175,24 @@ Frames in `.runs/frames-lane18/polish/` (not in git): `one-1440`, `one-700`, `tw
 Before this round two columns were 982 by 2158 with a 1574 px drop. At 700 px neither shape fits, because the start corner puts the concept's left edge about 400 px in. Making a narrow window show the column whole needs the view to move on unfold, which this round left alone.
 
 ### Results, polish round
+
+Gate at `cafb1bb` in the lane checkout, by the orchestrator: `verify all` with 728 tests, `e2e-fold` 5 of 5, `e2e-nested` 3 of 3, `e2e-readable` 15 of 15, and wires, inferred, glance, live, edit, drift-marks and agents once each. 32 of 32 runs.
+
+A fresh verifier (sonnet, medium) ran ten held-back checks against the real page: 4 pass, 4 fail, 2 measured.
+
+| Check | Verdict | Numbers |
+|---|---|---|
+| Home unchanged | pass | 0 px on 32 boxes of this repo and 13 of the example |
+| The gap between cards | pass | 32.5 px on all 48 pairs in 5 concepts, one column each |
+| Sizes | measured | the largest concept unfolds from 498 by 470 to 498 by 2546, no concept grows sideways |
+| Who moves | fail | nothing moves up or left. After `concept-plugin-first` unfolds two constraints stand 42 px from it, 64 was promised |
+| Order and home | pass | 0 px both ways and after 10 rounds |
+| Narrow | fail | at 700 px the column is cut by 34 px at the right edge, at 480 px by 254 |
+| Keys | fail | Tab reaches the first proposal only when it is drawn, Shift+Tab lands on another fold row |
+| Five accepts | pass | the new intent is the only selected node, the order holds, no card changes its column |
+| The switch off | fail | home equal, the unfolded layout is not the old one: sizes and the column count do not follow the switch |
+| Frames | measured | 1440 works, 700 not yet |
+
+The orchestrator looked at the frames at 1440 and 700 px: a straight, even column at 1440, and at 700 the right edge of every card is cut while the left third of the window is empty. None of the fails breaks the page, so the round was merged with the fails in [[Known]] and the Tab fault as step 20 of [[next-proposal]].
+
+Merged into `day-2` as `fd44dd8` on 2026-12-07 and into `main` the same night. Gate on the merged head: 728 tests, 14 of 16 runs. `e2e-live` failed once under load on a 5 s stop limit and passed on the next run. `e2e-extension` could not start: VS Code had an update waiting.

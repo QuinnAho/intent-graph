@@ -64,6 +64,10 @@ Checks:
 18. Every assert on a selection after an accept prints a dump when it fails: is the node in the page, the view, the node's place, the selected ids in the store, and a frame saved beside the run. A "not selected" then explains itself. This check failed once in 26 runs on the polish branch and nobody found out why.
 19. Frames under `.runs/frames-lane19/`: before the first accept, after the first, after the third, and after the last one of a concept, same view, at 1440 by 900.
 
+Left over from the polish round of lane 18, found by its verifier:
+
+20. Tab from an open fold row reaches its first proposal also when that proposal is below the window and not drawn yet. Today it goes to the first node of the page. Shift+Tab from the first proposal goes back to its own row, today it lands on another fold row. Tab on through a column reaches every proposal, not only the drawn ones. The fold row's key handling is `FoldButton` in `W/graph/nodes/FoldRow.tsx:44-55`.
+
 ## Seams
 
 - "Which one is next" is one pure function. A later rule (go on to the next concept, or by confidence) replaces that function only.
@@ -73,7 +77,7 @@ Checks:
 ## Files the builder may touch
 
 - `packages/webview/src/app/inferred-model.ts`, `inferred-actions.ts`, `App.tsx`, `EditPanel.tsx`, `wire-edit-actions.ts`, `Notice.tsx`
-- `packages/webview/src/graph/ContextMenu.tsx`, `graph/nodes/shared/RenameField.tsx`, `graph/view-tuning.ts`, and the node style that dims
+- `packages/webview/src/graph/ContextMenu.tsx`, `graph/nodes/shared/RenameField.tsx`, `graph/nodes/FoldRow.tsx`, `graph/view-tuning.ts`, and the node style that dims
 - `packages/webview/src/store/ui-slice.ts`
 - `packages/webview/tests/**`
 - `tools/e2e-readable.mjs`, `tools/e2e-fold.mjs`, `tools/e2e-inferred.mjs`

@@ -5,7 +5,7 @@ updated: 2026-12-06
 
 Open work only. A finished lane moves to the [[Devlog]] in the same turn. Rules: [[How We Work]]. Faults and limits that are known and still open: [[Known]].
 
-`main` and `day-2` were equal at `011f074` on 2026-11-29: lanes 7 to 13, 16 and 17, the first half of 14 and the model port. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
+`main` and `day-2` are equal since 2026-12-07: everything up to lane 18 and its polish round is on both. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
 
 ## Lanes with a go
 
@@ -13,37 +13,33 @@ The owner on 2026-11-27, paraphrased: editing on the graph has to be easy and in
 
 | Lane | What | Status |
 |---|---|---|
-| 18 steady boxes, polish round | The unfolded state made tight and fit for a narrow panel: rows a card's gap apart, one column, 64 px after a push, Tab from the row to its first proposal | **built, not merged.** Branch `steady-boxes` at `cafb1bb`, pushed, in `.wt/steady-boxes`. 728 tests. Its gate is half run and no verifier saw it. One check failed once: `e2e-readable`, 1 fail in 26 runs (2 of 3 for its builder, then 8 of 8 with a probe in the page and 15 of 15 without). See the handoff below and, on the branch, [[steady-boxes]], "Builder notes, polish round" |
-| 19 next after accept | After an accept or a dismiss the next proposal of that concept is selected and the view stays where it is, the way a triage list works. Five presses of one key, or five clicks at one spot, settle five proposals | go on 2026-12-07 (call 16). After the polish round. Note: [[next-proposal]] |
+| 19 next after accept | After an accept or a dismiss the next proposal of that concept is selected and the view stays where it is, the way a triage list works. Five presses of one key, or five clicks at one spot, settle five proposals | go on 2026-12-07 (call 16). Next. Note: [[next-proposal]] |
 | 20 docked details | The details panel gets room of its own at the right of a wide window, so a click selects, the panel shows it and the graph never moves. A narrow window keeps the sheet at the foot | go on 2026-12-07 (call 17). After lane 19, before lane 15, which builds into the panel. Note: [[details-dock]] |
 | 21 quiet marks | A node shows a mark only when it says something. "pending" is no mark on the node, and the bar, the legend and the panel still say it | go on 2026-12-07 (call 18). Small, touches other files than 19 and 20. Note: [[quiet-marks]] |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after lane 20. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Handoff (2026-12-06, about 11:30 PM)
+### Handoff (2026-12-07, about 1:30 AM)
 
-- Lane 18 is on `day-2` at `3f1089e`: the third round, the gate and the verifier are in the [[Devlog]]. `day-2` is pushed at its newest commit. `main` is still `011f074` and has neither lane 18 nor the second half of lane 14.
-- The polish round is built on `steady-boxes` at `cafb1bb` and not merged. Measured by its builder, and seen on its four frames by the orchestrator: a proposal card is sized as it draws, so cards stand 32 px apart (was 99 to 119). The largest concept unfolds to 498 by 2546 in one column, or 982 by 1520 in two, and the old number is one edit away in `STEADY_TUNING`. Not gated as a whole and not sent to a verifier.
-- What held it: `e2e-readable` at `cafb1bb`, 1 fail in 26 runs (2 of 3 for its builder, then 8 of 8 with a probe in the page and 15 of 15 without). The line is the one from before round 3, "the accepted intent ... is not selected" on the fourth accept. The orchestrator's guess (the pan gives up on a node that is never drawn) was tested by a fix builder and was wrong: in 40 accepts the node was drawn and measured within 2 frames, and an accept with the view 3000 px away passed. That builder changed nothing. Its unused script step is kept in `.runs/day-4/far-accept-step.patch`.
-- `e2e-fold` at `cafb1bb`: 5 of 5 for its builder and 5 of 5 for the orchestrator. One run of that builder, with its extra step, ended on 2 console errors (a 404), not looked into.
-- Whether `day-2` has the same fault is not known. The check passed 13 of 13 there.
+- `main` and `day-2` are at the same commit, pushed. In since 2026-12-06: the second half of lane 14, lane 18 and its polish round (merge `fd44dd8`, 728 tests).
+- The verifier of the polish round: 4 pass, 4 fail, 2 measured. The fails are small and listed in [[Known]]: a 42 px gap after one push, the column cut by 34 px in a 700 px window, Tab reaching only drawn proposals, and the off switch not giving back the old unfolded layout. The table is in [[steady-boxes]].
+- Not run: `e2e-extension`. VS Code on the dev PC has an update waiting and will not start a second window until it restarts. Nothing in the extension or its script changed since its last pass.
+- The owner on 2026-12-07: this grows into the next IDE, it needs a system that builds it, and it has to be fast. The thinking, three research passes and the calls are in [[2026-12-07 Next IDE - Approaches]]. Nothing of it is decided.
+- Pruned on the owner's word: 11 merged worktrees and 13 merged branches, here and on the remote. Left: `.wt/steady-boxes` (a graph server runs from it) and three locked files in each old folder under `.wt` until that server stops.
 
-Nothing is running. No lane is in work.
+Nothing the orchestrator started is running. No lane is in work.
 
 Next, in order:
 
-1. Finish the gate at `cafb1bb`: `e2e-nested` 3 times and the other scripts once. Already run there by the orchestrator: `verify all` with 728 tests, `e2e-fold` 5 of 5, `e2e-readable` 15 of 15 (`.runs/day-4/rate-cafb1bb/`). `.runs/day-4/gate-run.sh` runs a gate with the CPU load beside each run.
-2. Send a verifier with the held-back checks P1 to P10 at the foot of `.runs/night-2/held-out/steady-boxes.md`, look at its frames, then merge into `day-2`.
-3. Give the accept step of `e2e-readable` a dump on failure (is the node in the DOM, the view, the node's place, the selected ids in the store, a frame), so the next "not selected" explains itself. A small commit of its own.
-4. Lane 15: parts A to C and E. Part D on the owner's yes.
-5. `main` to `day-2` on a word that names it. Run `e2e-extension` first, it was not run on 2026-12-06.
+1. Lane 19, next after accept ([[next-proposal]]), then lane 21, quiet marks ([[quiet-marks]]). The held-back checks of lanes 19, 20 and 21 are with the run records of 2026-12-07.
+2. The speed lane, if the owner says yes to call 22.
+3. Lane 20, the docked panel ([[details-dock]]), then lane 15.
+4. Delete `.wt/steady-boxes` and what is left under `.wt` once nothing runs from there. Run `e2e-extension` after VS Code has restarted.
 
 Also open:
 
-- Speed: click to settled is about 0.8 s for an unfold and 0.9 s for an open intent, because every node is drawn again (the layout is about 15 ms). A lane that draws only what changed would be the next polish. It needs a go.
 - Extension leftovers with no lane yet: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
-- The run log of the day is `.runs/day-4/log.jsonl`. Gates: `.runs/day-4/gate-b9f142f/`, `gate-3f1089e/` and `rate-cafb1bb/`. The verifier's table and frames of lane 18: `.wt/steady-boxes/.runs/verify-lane18/`. Frames of the polish round, one and two columns at 1440 and 700 px: `.wt/steady-boxes/.runs/frames-lane18/polish/`.
 
-Open for the owner: `main` (it waits for a word that names it), pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`, `readable`, and now `agents-view`), and the calls below. Call 3 unblocks the most. Before `.wt/model-port` is pruned: it holds two spec files changed on 2026-11-29 and never committed (two intents moved to another concept). Nobody but the owner should keep or drop them.
+Open for the owner: the calls below. Call 3 unblocks the most. The two intents that were moved to another concept on 2026-11-29 are saved as one commit on the branch `model-port`, pushed. Nobody but the owner should merge or drop it.
 
 ## Waiting on the owner
 
@@ -64,6 +60,13 @@ Calls 1 and 2 are settled by lanes 12 and 13: the proposals fold into one row pe
 15. **Workflow preferences a person can set.** The owner's thought of 2026-11-29: a few high-level settings for how the workflow runs, a preferences kind of thing. The numbers exist today, but only as tuning data in code (`DRIFT_TUNING`, `INFER_TUNING`, `FIT_TUNING` and the rest). Candidates: the model provider and model, spending caps, when the drift check runs, how strict a verdict must be to mark drift, whether agents may propose spec changes, edit on or off by default. Open: where they live (a file in the repo beside `/spec`, per user, or both, the way VS Code has workspace and user settings), and the hard rule that JSON is for export only, so a settings file would be YAML or markdown with frontmatter. Needs research and an approaches note. Thought, not a go.
 
 Calls 16 to 19 were settled by the owner on 2026-12-07, each as recommended: after an accept the next proposal is selected and the view stays (lane 19), the details panel is docked (lane 20, which settles call 10 too), a node shows a mark only when it says something (lane 21), and unfolded proposals stand in one column (the polish round of lane 18 already does).
+
+20. **The road to an IDE.** By layers with the editor extension first (recommended), fork an editor now, or a window of our own now. See [[2026-12-07 Next IDE - Approaches]]. The pick becomes an ADR that widens 0029.
+21. **The product in one sentence.** "An IDE for the age of agents: you work on a living graph of what the software must do and why, agents write the code underneath, and every intent carries its own proof that the code still does it." Keep, or change words.
+22. **Speed before the dock?** A click takes 0.8 s because every node is drawn again. Recommended: yes, a speed lane after lanes 19 and 21 and before lane 20, so the dock is built once: profile a click, React Flow 13, unchanged nodes stay the same object, changes sent by id, and a budget check in the gate.
+23. **A one-day ACP spike.** Run one lane through the Agent Client Protocol with two agents. Two research passes disagree on how ready it is. Recommended: yes, after the speed lane.
+24. **Ten branches of the first night** (`blueprint-wires`, `brain-overhaul`, `drift-check`, `drift-marks`, `edit-polish`, `harness`, `live-graph`, `night-1`, `vault-notes`, `visual-edit`). Their work reached `main` in other commits and git cannot show that, so they were kept. Recommended: delete, here and on the remote.
+25. **The parked scaffolds** in `packages/skill/src` (orchestrator, agent-runner, retrieval). Recommended: delete when the harness layer starts, not before.
 ## Next, not started (each needs a go)
 
 1. Proposed anchors on the graph: a lane proposes which code and tests each intent maps to, shows them dashed, and the owner confirms each one on the canvas (needs call 4).
@@ -72,4 +75,4 @@ Calls 16 to 19 were settled by the owner on 2026-12-07, each as recommended: aft
 4. Package as a Claude Code plugin: a skill, hooks and a small MCP server for graph queries.
 5. Capture intent from agent chats as proposed nodes, confirmed by a human.
 6. Decide what happens to the parked scaffolds in `packages/skill/src` (orchestrator, agent-runner, retrieval).
-7. React Flow 13 migration. Only if the v12 pin starts to hurt.
+7. React Flow 13 migration: part of the speed lane of call 22. Version 13 came out on 2026-11-16 as a speed release.

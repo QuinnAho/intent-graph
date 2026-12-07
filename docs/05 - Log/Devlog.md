@@ -511,3 +511,11 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 
 - A cause read from the code is a guess until a probe shows it. The brief said to confirm it first and to stop if it did not hold, and that stop saved a fix for a fault that was not there.
 - A check that fails once in 26 says one line. It needs to dump its state when it fails, or the next failure teaches nothing either.
+
+### 2026-12-07, about 1:30 AM  Everything built is on main, and a wider aim
+
+**What happened.** The owner picked the recommended side of calls 16 to 19, so three lanes have a go and a note: the next proposal after an accept, a docked details panel, and marks only where they say something. The polish round of lane 18 passed its gate, a fresh verifier gave 4 pass, 4 small fails and 2 measured, and it merged. On the owner's word `main` moved to `day-2` for the first time since 2026-11-29, and the merged worktrees and branches were pruned. The owner also set a wider aim: this grows into the next IDE, built by a system that is fast. Three research passes and the orchestrator's thinking are in [[2026-12-07 Next IDE - Approaches]].
+
+**Why it matters.** `main` now shows what the tool is. The approaches note says where it could go without a rewrite or a fork: the way this repo is built by hand is the loop the product should run, the code splits by seams into a core, a protocol and thin shells, and the 0.8 s click is a drawing cost that React Flow 13 and changes by id should cut.
+
+**Evidence.** Gate at the polish head: 32 of 32 runs, 728 tests. Gate on the merged head `fd44dd8`: 14 of 16, with `e2e-live` passing on a second run and `e2e-extension` unable to start because VS Code had an update waiting. Not verified: the extension on this head, and every number in the research that came from a search summary.
