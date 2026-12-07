@@ -13,8 +13,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { GraphCanvas } from '../graph/GraphCanvas.js';
 import { openDetails, openNodeMenu, openPaneMenu, renameNode } from './direct-edit-actions.js';
 import { directKey } from './direct-edit-model.js';
-import { acceptProposal, dismissProposal } from './inferred-actions.js';
-import { INFERRED_MENU_KIND, inferredKey, inferredOf } from './inferred-model.js';
+import { acceptProposal, dismissProposal, focusWhenDrawn } from './inferred-actions.js';
+import { INFERRED_MENU_KIND, inferredKey, inferredOf, isInferredId } from './inferred-model.js';
+import { pruneSettling } from './next-proposal-model.js';
+import { NEXT_TUNING } from '../graph/view-tuning.js';
 import { MENU_TUNING } from './direct-edit-tuning.js';
 import { EditPanel } from './EditPanel.js';
 import { Legend } from './Legend.js';
@@ -165,6 +167,7 @@ function useDirectEditKeys(): void {
       if (inferred && picked) {
         e.preventDefault();
         e.stopPropagation();
+        if (inferred === 'ignore') return;
         if (inferred === 'accept') void acceptProposal(picked.id);
         else if (inferred === 'dismiss') void dismissProposal(picked.id);
         else if (ui.editConfig.write) renameNode(picked.id);
@@ -286,7 +289,24 @@ export function App(): JSX.Element {
     useUiStore.getState().setPendingSelect(null);
     // the layout that brought it may have put it out of view, the panel's own pan waits out a double-click (lane 18)
     useUiStore.getState().pickInView(pendingSelect);
+    // lane 19: a proposal back from an undo takes the keyboard focus, so Enter or Delete go on from it
+    if (isInferredId(pendingSelect)) window.setTimeout(() => focusWhenDrawn(pendingSelect), 0);
   }, [nodes, pendingSelect]);
+
+  // lane 19: the wait has a limit, so a later update cannot select something by surprise
+  useEffect(() => {
+    if (!pendingSelect) return undefined;
+    const t = window.setTimeout(() => {
+      if (useUiStore.getState().pendingSelect === pendingSelect) useUiStore.getState().setPendingSelect(null);
+    }, NEXT_TUNING.pendingWaitMs);
+    return () => window.clearTimeout(t);
+  }, [pendingSelect]);
+
+  // lane 19: a settled proposal stays dim until the update takes it away
+  useEffect(() => {
+    const ui = useUiStore.getState();
+    ui.setSettling(pruneSettling(ui.settling, nodes));
+  }, [nodes]);
 
   useLiveUpdates(live);
   useDirectEditKeys();

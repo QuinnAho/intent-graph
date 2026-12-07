@@ -14,7 +14,8 @@ export function useSettledId(id: string | null): string | null {
     }
     if (id === settled) return undefined;
     // a pick from the right-click menu is not the first click of a double-click
-    if (useUiStore.getState().menu !== null) {
+    // lane 19: nor is the next proposal the page picked after an accept, its panel takes the place of the last one at once
+    if (useUiStore.getState().menu !== null || useUiStore.getState().pagePick === id) {
       setSettled(id);
       return undefined;
     }

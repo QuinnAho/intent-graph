@@ -1,9 +1,10 @@
-// glue for inferred proposals: read the stores, ask the rules in inferred-model.ts, call the
-// server, and show the notice with Undo. the page never draws the result itself, the live
-// update after the write does.
+// glue for inferred proposals: read the stores, ask the rules in inferred-model.ts and
+// next-proposal-model.ts, call the server, and show the notice with Undo. the page never draws
+// the result itself, the live update after the write does.
 
 import type { Node } from '@xyflow/react';
 
+import { NEXT_TUNING } from '../graph/view-tuning.js';
 import { useGraphStore } from '../store/graph-slice.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { acceptInferred, dismissInferred, type ApiResult } from '../transport/edit-api.js';
@@ -11,6 +12,7 @@ import { focusNode } from './direct-edit-actions.js';
 import { revealNode } from './fold-actions.js';
 import { selectOnly } from './edit-model.js';
 import { acceptedNotice, dismissedNotice, nextInferred } from './inferred-model.js';
+import { pressTooSoon, settleFailedNotice, settleStep } from './next-proposal-model.js';
 import { refuseEdit } from './wire-edit-actions.js';
 
 const titleOf = (id: string): string => {
@@ -25,17 +27,62 @@ function canWrite(): boolean {
   return false;
 }
 
+/** the keyboard focus on a node, once it is drawn. a node outside the window is not in the page yet */
+export function focusWhenDrawn(id: string | null, frames: number = NEXT_TUNING.focusFrames): void {
+  if (!id) return;
+  const el = Array.from(document.querySelectorAll<HTMLElement>('.react-flow__node')).find((e) => e.getAttribute('data-id') === id);
+  if (el) {
+    el.focus({ preventScroll: true });
+    return;
+  }
+  if (frames > 0) window.requestAnimationFrame(() => focusWhenDrawn(id, frames - 1));
+}
+
+function selectOnlyOrNone(id: string | null): void {
+  const g = useGraphStore.getState();
+  const next = id !== null ? selectOnly(g.nodes as Node[], id) : null;
+  g.setGraph(next ?? g.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), g.edges);
+}
+
+// lane 19: at the press, before the server answers. the next proposal of the concept takes the
+// selection and the focus, the pressed one dims. none left: nothing selected, the focus on the concept
+function moveOn(id: string): void {
+  const ui = useUiStore.getState();
+  const step = settleStep(useGraphStore.getState().nodes, id, ui.settling);
+  ui.setSettling(new Set([...ui.settling, id]));
+  ui.setPagePick(step.select);
+  selectOnlyOrNone(step.select);
+  window.setTimeout(() => focusWhenDrawn(step.focus), 0);
+}
+
+// the server refused: the pressed one is selected again, undimmed, and the toast says so
+function goBack(id: string, text: string): void {
+  const ui = useUiStore.getState();
+  ui.setSettling(new Set([...ui.settling].filter((x) => x !== id)));
+  ui.setPagePick(id);
+  selectOnlyOrNone(id);
+  window.setTimeout(() => focusWhenDrawn(id), 0);
+  ui.showNotice(text, 'refused', false);
+}
+
 /** accept as a real intent file, under the typed title when there is one. resolves to the server's answer. */
 export async function acceptProposal(id: string, title?: string): Promise<ApiResult<{ id: string; file: string; missing_anchors?: string[] }> | null> {
   if (!canWrite()) return null;
   const ui = useUiStore.getState();
   ui.closeMenu();
   const shown = title ?? titleOf(id);
-  const r = await acceptInferred(ui.editConfig, id, title);
-  if (!r.ok) ui.showNotice(r.message, 'refused', false);
-  else {
-    // the new intent is selected once the live update draws it, so Enter goes on from there
-    ui.setPendingSelect(r.value.id);
+  const stepOn = NEXT_TUNING.selectNext;
+  // the write is queued first, so presses reach the server in the order made (pageWrites keeps it)
+  const answer = acceptInferred(ui.editConfig, id, title);
+  if (stepOn) moveOn(id);
+  const r = await answer;
+  if (!r.ok) {
+    if (stepOn) goBack(id, settleFailedNotice('accept', shown, r.message));
+    else ui.showNotice(r.message, 'refused', false);
+  } else {
+    // with the switch off the new intent is selected once the live update draws it, so Enter goes on from there
+    if (stepOn) ui.pushSettled(id);
+    else ui.setPendingSelect(r.value.id);
     ui.showNotice(acceptedNotice(shown, r.value.file, r.value.missing_anchors?.length ?? 0), 'done', true);
   }
   return r;
@@ -46,9 +93,29 @@ export async function dismissProposal(id: string): Promise<void> {
   const ui = useUiStore.getState();
   ui.closeMenu();
   const title = titleOf(id);
-  const r = await dismissInferred(ui.editConfig, id);
-  if (!r.ok) ui.showNotice(r.message, 'refused', false);
-  else ui.showNotice(dismissedNotice(title), 'done', true);
+  const stepOn = NEXT_TUNING.selectNext;
+  const answer = dismissInferred(ui.editConfig, id);
+  if (stepOn) moveOn(id);
+  const r = await answer;
+  if (!r.ok) {
+    if (stepOn) goBack(id, settleFailedNotice('dismiss', title, r.message));
+    else ui.showNotice(r.message, 'refused', false);
+  } else {
+    if (stepOn) ui.pushSettled(id);
+    ui.showNotice(dismissedNotice(title), 'done', true);
+  }
+}
+
+// the time of the last click on the panel's Accept or Dismiss. module wide: the panel of the next
+// proposal is a new one, and the second click of a double click lands on it
+let lastPanelPress: number | null = null;
+
+/** a click on the panel's Accept or Dismiss. the second half of a double click does nothing */
+export function panelPress(run: () => void): void {
+  const now = performance.now();
+  if (pressTooSoon(lastPanelPress, now, NEXT_TUNING.panelRepeatMs)) return;
+  lastPanelPress = now;
+  run();
 }
 
 /** the strip's count: select the next open proposal and bring it into view. a folded one unfolds first. */

@@ -31,7 +31,8 @@ export function inferredOf(node: Pick<Node, 'data'> | null | undefined): Inferre
   return v && typeof v === 'object' ? (v as InferredInfo) : null;
 }
 
-export type InferredKeyAction = 'accept' | 'dismiss' | 'rename' | null;
+/** ignore: a held key repeating, the glue swallows it so it does not open the details either (lane 19) */
+export type InferredKeyAction = 'accept' | 'dismiss' | 'rename' | 'ignore' | null;
 
 export interface InferredKeyState {
   readonly typing: boolean;
@@ -42,9 +43,12 @@ export interface InferredKeyState {
 }
 
 /** Enter accepts, Delete dismisses, F2 opens the title first. read only is refused by the glue with the reason. */
-export function inferredKey(s: InferredKeyState, e: KeyLike): InferredKeyAction {
+export function inferredKey(s: InferredKeyState, e: KeyLike & { readonly repeat?: boolean }): InferredKeyAction {
   if (!s.inferredSelected || s.typing || s.menuOpen || s.renameOpen) return null;
   if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
+  // lane 19: a held key settles one proposal, not the queue
+  const own = e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace' || e.key === 'F2';
+  if (own && e.repeat === true) return 'ignore';
   if (e.key === 'Enter') return 'accept';
   if (e.key === 'Delete' || e.key === 'Backspace') return 'dismiss';
   if (e.key === 'F2') return 'rename';

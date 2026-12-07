@@ -11,6 +11,7 @@ import { renameOutcome, type RenameEnd } from '../../../app/direct-edit-model.js
 import { acceptProposal } from '../../../app/inferred-actions.js';
 import { inferredRenameOutcome, isInferredId } from '../../../app/inferred-model.js';
 import { useUiStore } from '../../../store/ui-slice.js';
+import { NEXT_TUNING } from '../../view-tuning.js';
 import { fetchEditableNode, saveNode, type ApiResult, type EditableNode } from '../../../transport/edit-api.js';
 
 // same font and line height as the title, so the text does not move
@@ -112,6 +113,13 @@ export function RenameField(props: { id: string; label: string }): JSX.Element {
       return;
     }
     finished.current = true;
+    // lane 19: the field closes at the press like the other three ways, a refusal comes back as a toast
+    // with the proposal selected again
+    if (NEXT_TUNING.selectNext) {
+      close(false);
+      void acceptProposal(id, out.title);
+      return;
+    }
     const r = await acceptProposal(id, out.title);
     if (r && !r.ok) {
       finished.current = false;

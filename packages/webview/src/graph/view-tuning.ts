@@ -227,6 +227,20 @@ export const PANEL_TUNING = {
   sheetBodyMinPx: 96,
 } as const;
 
+// lane 19: after an accept or a dismiss the next proposal of the same concept takes the selection, the view stays
+export const NEXT_TUNING = {
+  // off gives back the old rule: the accepted intent is selected once drawn and brought into view
+  selectNext: true,
+  // the accepted or dismissed node until the live update takes it away, so the press is seen to land
+  settlingOpacity: 0.35,
+  // a node to be selected once an update brings it is waited for this long, then dropped, ms
+  pendingWaitMs: 3000,
+  // a click on the panel's Accept or Dismiss this soon after the last one is the second half of a double click, ms
+  panelRepeatMs: PANEL_TUNING.doubleClickMs,
+  // frames the keyboard focus waits for a node that is not drawn yet
+  focusFrames: 30,
+} as const;
+
 // matching the second click of a double-click to the title the first one hit
 export const EDIT_TIMING = {
   doubleClickMs: 500,
