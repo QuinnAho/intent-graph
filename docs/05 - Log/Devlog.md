@@ -494,3 +494,20 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 - A check that failed "always on the fourth" was a fault of the view, not of the state. The probe that named it logged who wrote the store and where the node stood on screen. The brief's two guesses were both wrong, and it had said to treat them as guesses.
 - Checks that only measure (how tall a card draws, what fits at 700 px) gave the next round its scope. A frame at a readable zoom had hidden the air between cards, the fit-all frame showed it.
 - One build failed with a full disk, from a program outside the project. A failed webview build leaves the output folder empty, so a later run with `--no-build` fails in a confusing way.
+
+### 2026-12-06, about 11:30 PM  Lane 18's polish round is built, not merged
+
+**What happened.** A polish round took the verifier's numbers. A proposal card is now sized as it draws, with its title measured on a canvas: the old estimate wrapped the title in the room left beside marks a proposal never draws, and gave each card 66 to 86 px of air. Proposals unfold in one column up to 24, a pushed box keeps 64 px to a box it only met because of the push, and Tab goes from an open row to its first proposal. It is on branch `steady-boxes` at `cafb1bb`.
+
+**Why it matters.** Cards stand 32 px apart, was 99 to 119. The largest concept is 498 by 2546 in one column and 982 by 1520 in two. One column fits an editor panel and pushes no neighbour sideways, two columns show all 16 at once in a wide window. The pick is the owner's, call 19 on the [[Board]].
+
+**Evidence.** At `cafb1bb`, by the orchestrator: `PASS all (72s) - 4 steps, 728 tests`, `e2e-fold` 5 of 5, `e2e-readable` 15 of 15. By the builder: `e2e-nested` 3 of 3, wires, inferred and agents-view once. The four frames were looked at by the orchestrator.
+
+**Not verified.** `e2e-readable` failed once in 26 runs at that head with "the accepted intent ... is not selected", cause not found. The orchestrator's guess (the pan gives up on a node that is never drawn) was tested by a second builder and was wrong: 40 accepts, the node drawn and measured within 2 frames each time. No verifier saw the polish round. The new push rule is proven by a unit test only, because one column no longer makes the sideways push on the page.
+
+**Cost.** Polish builder: opus at high, 198k tokens, 34 minutes. The builder that tested the guess: sonnet at medium, 79k tokens, 13 minutes, and it changed nothing.
+
+**Lessons.**
+
+- A cause read from the code is a guess until a probe shows it. The brief said to confirm it first and to stop if it did not hold, and that stop saved a fix for a fault that was not there.
+- A check that fails once in 26 says one line. It needs to dump its state when it fails, or the next failure teaches nothing either.

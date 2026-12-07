@@ -13,25 +13,32 @@ The owner on 2026-11-27, paraphrased: editing on the graph has to be easy and in
 
 | Lane | What | Status |
 |---|---|---|
-| 18 steady boxes, polish round | The unfolded state made tight and fit for a narrow panel: rows a card's gap apart, one column, 64 px after a push, Tab from the row to its first proposal | **in work** since 2026-12-06 evening on branch `steady-boxes`. The lane itself is on `day-2` since `3f1089e`. Scope and the verifier's numbers: [[steady-boxes]], "Polish round". The owner picks one or two columns from its frames |
+| 18 steady boxes, polish round | The unfolded state made tight and fit for a narrow panel: rows a card's gap apart, one column, 64 px after a push, Tab from the row to its first proposal | **built, not merged.** Branch `steady-boxes` at `cafb1bb`, pushed, in `.wt/steady-boxes`. 728 tests. Its gate is half run and no verifier saw it. One check failed once: `e2e-readable`, 1 fail in 26 runs (2 of 3 for its builder, then 8 of 8 with a probe in the page and 15 of 15 without). See the handoff below and, on the branch, [[steady-boxes]], "Builder notes, polish round" |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after the polish round. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Handoff (2026-12-06, about 10 PM)
+### Handoff (2026-12-06, about 11:30 PM)
 
-- Lane 18 is on `day-2` at `3f1089e`, gated on the merged head and pushed. The third round, the gate and the verifier are in the [[Devlog]]. `main` is still `011f074` and has neither lane 18 nor the second half of lane 14.
-- In work: the polish round of lane 18. Nothing else runs.
+- Lane 18 is on `day-2` at `3f1089e`: the third round, the gate and the verifier are in the [[Devlog]]. `day-2` is pushed at its newest commit. `main` is still `011f074` and has neither lane 18 nor the second half of lane 14.
+- The polish round is built on `steady-boxes` at `cafb1bb` and not merged. Measured by its builder, and seen on its four frames by the orchestrator: a proposal card is sized as it draws, so cards stand 32 px apart (was 99 to 119). The largest concept unfolds to 498 by 2546 in one column, or 982 by 1520 in two, and the old number is one edit away in `STEADY_TUNING`. Not gated as a whole and not sent to a verifier.
+- What held it: `e2e-readable` at `cafb1bb`, 1 fail in 26 runs (2 of 3 for its builder, then 8 of 8 with a probe in the page and 15 of 15 without). The line is the one from before round 3, "the accepted intent ... is not selected" on the fourth accept. The orchestrator's guess (the pan gives up on a node that is never drawn) was tested by a fix builder and was wrong: in 40 accepts the node was drawn and measured within 2 frames, and an accept with the view 3000 px away passed. That builder changed nothing. Its unused script step is kept in `.runs/day-4/far-accept-step.patch`.
+- `e2e-fold` at `cafb1bb`: 5 of 5 for its builder and 5 of 5 for the orchestrator. One run of that builder, with its extra step, ended on 2 console errors (a 404), not looked into.
+- Whether `day-2` has the same fault is not known. The check passed 13 of 13 there.
+
+Nothing is running. No lane is in work.
 
 Next, in order:
 
-1. Gate the polish round, look at its frames, merge it into `day-2`. The owner picks one or two columns.
-2. Lane 15: parts A to C and E. Part D on the owner's yes.
-3. `main` to `day-2` on a word that names it. Run `e2e-extension` first, it was not run on 2026-12-06.
+1. Finish the gate at `cafb1bb`: `e2e-nested` 3 times and the other scripts once. Already run there by the orchestrator: `verify all` with 728 tests, `e2e-fold` 5 of 5, `e2e-readable` 15 of 15 (`.runs/day-4/rate-cafb1bb/`). `.runs/day-4/gate-run.sh` runs a gate with the CPU load beside each run.
+2. Send a verifier with the held-back checks P1 to P10 at the foot of `.runs/night-2/held-out/steady-boxes.md`, look at its frames, then merge into `day-2`.
+3. Give the accept step of `e2e-readable` a dump on failure (is the node in the DOM, the view, the node's place, the selected ids in the store, a frame), so the next "not selected" explains itself. A small commit of its own.
+4. Lane 15: parts A to C and E. Part D on the owner's yes.
+5. `main` to `day-2` on a word that names it. Run `e2e-extension` first, it was not run on 2026-12-06.
 
 Also open:
 
 - Speed: click to settled is about 0.8 s for an unfold and 0.9 s for an open intent, because every node is drawn again (the layout is about 15 ms). A lane that draws only what changed would be the next polish. It needs a go.
 - Extension leftovers with no lane yet: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
-- The run log of the day is `.runs/day-4/log.jsonl`, the gates are in `.runs/day-4/gate-b9f142f/` and `gate-3f1089e/`. The verifier's table and frames of lane 18: `.wt/steady-boxes/.runs/verify-lane18/`. The builder's frames: `.wt/steady-boxes/.runs/frames-lane18/`.
+- The run log of the day is `.runs/day-4/log.jsonl`. Gates: `.runs/day-4/gate-b9f142f/`, `gate-3f1089e/` and `rate-cafb1bb/`. The verifier's table and frames of lane 18: `.wt/steady-boxes/.runs/verify-lane18/`. Frames of the polish round, one and two columns at 1440 and 700 px: `.wt/steady-boxes/.runs/frames-lane18/polish/`.
 
 Open for the owner: `main` (it waits for a word that names it), pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`, `readable`, and now `agents-view`), and the calls below. Call 3 unblocks the most. Before `.wt/model-port` is pruned: it holds two spec files changed on 2026-11-29 and never committed (two intents moved to another concept). Nobody but the owner should keep or drop them.
 
@@ -55,6 +62,7 @@ Calls 1 and 2 are settled by lanes 12 and 13: the proposals fold into one row pe
 16. **After an accept, what is selected?** Today the new intent is selected, its form opens and the view goes to it. The next proposal is left behind and needs a scroll and a click (the lane 18 verifier saw the fold row move 423 px on the first of five accepts). Recommended: select the next proposal of the same concept and leave the view alone, the way a triage list works. The toast with Undo stays, and Add intent keeps selecting what it made.
 17. **A details panel that is always there?** Blueprint's Details panel is docked: a click selects, the panel shows it, the graph never moves. Here the panel floats over the canvas and the view pans to clear it. Recommended: dock it at the right in a wide window, keep the sheet at the foot for a narrow one. It would settle call 10 too.
 18. **"pending" on every node.** While nothing is linked to a check, all 22 nodes of this repo carry the same mark, and the bar already says "no checks linked yet". Recommended: a node shows a mark only when it says something (verified, failing, drift), until call 3 gives the marks a meaning.
+19. **One column or two for unfolded proposals?** With tight rows the largest concept (16 proposals) is 498 by 2546 in one column and 982 by 1520 in two. At 1440 px wide two columns show all 16 at once and one column shows 8. In a 700 px panel only one column fits, and one column pushes no neighbour sideways and keeps every card in its column after an accept. Recommended: one column, because the editor panel is the main place. Later, if wanted: pick by the room the window has. Frames: `.wt/steady-boxes/.runs/frames-lane18/polish/`.
 
 ## Next, not started (each needs a go)
 
