@@ -13,6 +13,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dumpSelection, pageState, viewProblem, waitSelected } from './e2e-select-probe.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -154,6 +155,11 @@ const readOr = (f) => (existsSync(f) ? readFileSync(f).toString('base64') : null
 
 const node = (id) => `.react-flow__node[data-id="${id}"]`;
 const inf = (p) => `inferred:${p.id}`;
+// lane 19: the store holds exactly this selection within the show limit, else a dump explains why
+async function expectSelected(p, id, after) {
+  const ms = await waitSelected(p, id, SHOW_LIMIT_MS);
+  if (ms < 0) await fail(`after the ${after} the selection is not ${id}: ${await dumpSelection(p, runDir, `lane19-${after.replace(/[^a-z]+/g, '-')}`, id)}`);
+}
 
 try {
   if (!args.includes('--no-build')) {
@@ -312,7 +318,11 @@ try {
   const spec0 = specBytes();
   const settled0 = readOr(settledFile());
   await clickNode(page, inf(P_ADD));
+  await page.waitForTimeout(400);
+  const before3 = await page.evaluate(pageState, inf(P_ADD));
   await page.keyboard.press('Enter');
+  // lane 19: the other proposal of the concept takes the selection and the focus at the press, the view stays
+  await expectSelected(page, inf(P_GREET), 'accept');
   const addFile = join(work, 'spec', 'intents', 'adds-numbers-for-the-calculator.md');
   if (!(await waitFile(addFile, true))) await fail('Enter did not write the intent file');
   const addText = readFileSync(addFile, 'utf8');
@@ -324,6 +334,12 @@ try {
     return { border: getComputedStyle(e).borderTopStyle, inferred: e.hasAttribute('data-inferred') };
   });
   if (turned.border !== 'solid' || turned.inferred) await fail(`accepted node did not turn solid: ${JSON.stringify(turned)}`);
+  await page.waitForTimeout(600);
+  const after3 = await page.evaluate(pageState, inf(P_GREET));
+  if (after3.selected.join(' ') !== inf(P_GREET)) await fail(`after the accept and its update the store holds [${after3.selected.join(' ')}]: ${await dumpSelection(page, runDir, 'lane19-accept', inf(P_GREET))}`);
+  if (after3.focus !== inf(P_GREET)) await fail(`after the accept the focus is on ${after3.focus}, want ${inf(P_GREET)}`);
+  const why3 = viewProblem(before3, after3, inf(P_GREET));
+  if (why3) await fail(`after the accept: ${why3}`);
   const notice = await page.locator('[data-notice="done"]').textContent({ timeout: 3000 });
   if (!/^Accepted "Adds numbers for the calculator" as spec\/intents\/adds-numbers-for-the-calculator\.md\./.test(notice ?? '')) await fail(`accept notice: ${notice}`);
   await page.waitForTimeout(300);
@@ -336,6 +352,8 @@ try {
   if (!sameBytes(specBytes(), spec0)) await fail('spec/ is not byte for byte as before the accept');
   if ((await waitCount(3)) !== 3) await fail(`count after undo is ${await count()}, want 3`);
   if (!(await waitNode(inf(P_ADD), true))) await fail('proposal did not come back after undo');
+  // lane 19: the proposal that came back is selected
+  await expectSelected(page, inf(P_ADD), 'undo of the accept');
   console.log(`ok undo accept (${secs()}s) - file removed, spec/ byte for byte, proposal back, count 3`);
 
   // 5 a double-click opens the rename field, a new title and Enter accept under that title
@@ -350,6 +368,8 @@ try {
   const sumText = readFileSync(sumFile, 'utf8');
   if (!/^title: 'Sums two numbers: a \+ b'$/m.test(sumText) || !/realized_by:/.test(sumText)) await fail(`renamed accept is wrong:\n${sumText}`);
   if ((await waitCount(2)) !== 2) await fail(`count after renamed accept is ${await count()}, want 2`);
+  // lane 19: Enter in the title field moves on like the other three ways
+  await expectSelected(page, inf(P_GREET), 'the renamed accept');
   const renamedNotice = await page.locator('[data-notice="done"]').textContent({ timeout: 3000 });
   if (!/Sums two numbers: a \+ b/.test(renamedNotice ?? '')) await fail(`renamed accept notice: ${renamedNotice}`);
   console.log(`ok edit first (${secs()}s) - double-click, typed title, Enter wrote ${relative(work, sumFile).split('\\').join('/')}, count 2`);
@@ -369,8 +389,15 @@ try {
   await page.locator('[data-inferred-panel="inf-greet"]').waitFor({ timeout: 3000 });
   const greetPanelSame = await page.locator('[data-inferred-panel] [data-inferred-same]').textContent();
   if (!/^Same as /.test(greetPanelSame.trim())) await fail(`panel of a restated proposal: ${greetPanelSame}`);
+  const before6 = await page.evaluate(pageState, inf(P_GREET));
   await page.keyboard.press('Delete');
+  // lane 19: a dismiss moves on like an accept
+  await expectSelected(page, inf(P_ADD), 'dismiss');
   if (!(await waitNode(inf(P_GREET), false))) await fail('Delete did not remove the proposal');
+  await page.waitForTimeout(600);
+  const after6 = await page.evaluate(pageState, inf(P_ADD));
+  const why6 = viewProblem(before6, after6, inf(P_ADD));
+  if (why6) await fail(`after the dismiss: ${why6}`);
   if ((await waitCount(2)) !== 2) await fail(`count after dismiss is ${await count()}, want 2`);
   if (!sameBytes(specBytes(), spec0)) await fail('dismiss touched spec/');
   const dismissed = JSON.parse(readFileSync(settledFile(), 'utf8')).dismissed;
@@ -381,6 +408,10 @@ try {
   const endU = Date.now() + SHOW_LIMIT_MS;
   while (readOr(settledFile()) !== settled1 && Date.now() < endU) await page.waitForTimeout(50);
   if (readOr(settledFile()) !== settled1) await fail('undo did not put the settled list back byte for byte');
+  await expectSelected(page, inf(P_GREET), 'undo of the dismiss');
+  const after6u = await page.evaluate(pageState, inf(P_GREET));
+  const why6u = viewProblem(after6, after6u, inf(P_GREET));
+  if (why6u) await fail(`after the undo of the dismiss: ${why6u}`);
   if ((await waitCount(3)) !== 3) await fail(`count after undo dismiss is ${await count()}, want 3`);
   console.log(`ok dismiss (${secs()}s) - Delete hid it, only .runs/infer/settled.json changed, undo put its bytes back, count 3 (settled ${settled0 === null ? 'made by the first accept' : 'there before'})`);
 

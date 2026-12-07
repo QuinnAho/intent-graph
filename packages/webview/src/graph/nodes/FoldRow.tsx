@@ -6,6 +6,7 @@ import type { NodeProps } from '@xyflow/react';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 
 import { toggleFold } from '../../app/fold-actions.js';
+import { focusStop } from '../../app/inferred-actions.js';
 import { useGraphStore } from '../../store/graph-slice.js';
 import { FOLD_BOX_ID, firstShownProposal, foldOf, foldRowLabel, foldRowTitle, type FoldInfo } from '../fold-model.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../view-tuning.js';
@@ -47,10 +48,10 @@ export function FoldButton(props: { fold: FoldInfo }): JSX.Element {
     // open, Tab goes on to the row's first proposal. the nodes stand parents first, so the page's own next stop is another concept
     if (e.key === 'Tab' && !e.shiftKey && fold.open) {
       const first = firstShownProposal(useGraphStore.getState().nodes, fold.key);
-      const el = first ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(first)}"]`) : null;
-      if (el) {
+      // lane 19: also when it stands below the window and is not drawn yet, it is brought into view first
+      if (first) {
         e.preventDefault();
-        el.focus();
+        focusStop({ kind: 'node', id: first });
       }
     }
   };

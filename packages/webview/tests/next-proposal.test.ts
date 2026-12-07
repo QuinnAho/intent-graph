@@ -3,7 +3,7 @@
 import type { Node } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
-import { nextInConcept, pressTooSoon, pruneSettling, settleFailedNotice, settleStep } from '../src/app/next-proposal-model.js';
+import { nextInConcept, pressTooSoon, proposalTab, pruneSettling, settleFailedNotice, settleStep } from '../src/app/next-proposal-model.js';
 import { inferredKey } from '../src/app/inferred-model.js';
 import { FOLD_BOX_ID } from '../src/graph/fold-model.js';
 
@@ -98,5 +98,15 @@ describe('the dim set and the toast', () => {
   });
   it('says what failed and that the proposal is selected again', () => {
     expect(settleFailedNotice('accept', 'Adds numbers', 'The server is busy.')).toBe('Could not accept "Adds numbers", it is selected again. The server is busy.');
+  });
+});
+
+describe('proposalTab', () => {
+  it('goes on through the column, back from the first to its row, and leaves the last to the page', () => {
+    expect(proposalTab(oneColumn, 'inferred:p1', false)).toEqual({ kind: 'node', id: 'inferred:p2' });
+    expect(proposalTab(oneColumn, 'inferred:p3', false)).toBeNull();
+    expect(proposalTab(oneColumn, 'inferred:p2', true)).toEqual({ kind: 'node', id: 'inferred:p1' });
+    expect(proposalTab(oneColumn, 'inferred:p1', true)).toEqual({ kind: 'row', key: 'c' });
+    expect(proposalTab(oneColumn, 'intent-x', false)).toBeNull();
   });
 });

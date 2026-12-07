@@ -237,8 +237,9 @@ export const NEXT_TUNING = {
   pendingWaitMs: 3000,
   // a click on the panel's Accept or Dismiss this soon after the last one is the second half of a double click, ms
   panelRepeatMs: PANEL_TUNING.doubleClickMs,
-  // frames the keyboard focus waits for a node that is not drawn yet
-  focusFrames: 30,
+  // frames the keyboard focus waits for a node that is not drawn yet. a Tab to an undrawn node pans 200 ms first,
+  // and 30 frames missed it now and then in e2e-fold (37 of 40 reached once)
+  focusFrames: 90,
 } as const;
 
 // matching the second click of a double-click to the title the first one hit

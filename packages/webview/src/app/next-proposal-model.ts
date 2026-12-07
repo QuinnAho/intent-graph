@@ -63,3 +63,21 @@ export function pruneSettling(settling: ReadonlySet<string>, nodes: ReadonlyArra
 export function settleFailedNotice(action: 'accept' | 'dismiss', title: string, message: string): string {
   return `Could not ${action} "${title}", it is selected again. ${message}`;
 }
+
+/** where Tab goes from a proposal: a node, its fold's row, or null for the page's own next stop */
+export type TabStop = { readonly kind: 'node'; readonly id: string } | { readonly kind: 'row'; readonly key: string } | null;
+
+/**
+ * Tab from a proposal goes on through its column in drawn order, drawn or not. Shift+Tab goes back, and from
+ * the first one to its own fold row. Tab from the last one is left to the page (lane 18 polish, step 20)
+ */
+export function proposalTab(nodes: ReadonlyArray<Node>, id: string, back: boolean): TabStop {
+  const key = foldOfProposal(nodes, id);
+  if (key === null) return null;
+  const list = conceptProposals(nodes, key);
+  const at = list.findIndex((n) => n.id === id);
+  if (at < 0) return null;
+  if (back) return at === 0 ? { kind: 'row', key } : { kind: 'node', id: list[at - 1]!.id };
+  const next = list[at + 1];
+  return next ? { kind: 'node', id: next.id } : null;
+}

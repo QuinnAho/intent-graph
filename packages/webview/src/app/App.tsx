@@ -13,9 +13,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { GraphCanvas } from '../graph/GraphCanvas.js';
 import { openDetails, openNodeMenu, openPaneMenu, renameNode } from './direct-edit-actions.js';
 import { directKey } from './direct-edit-model.js';
-import { acceptProposal, dismissProposal, focusWhenDrawn, keepFocusThroughUpdate } from './inferred-actions.js';
+import { acceptProposal, dismissProposal, focusStop, focusWhenDrawn, keepFocusThroughUpdate } from './inferred-actions.js';
 import { INFERRED_MENU_KIND, inferredKey, inferredOf, isInferredId } from './inferred-model.js';
-import { pruneSettling } from './next-proposal-model.js';
+import { proposalTab, pruneSettling } from './next-proposal-model.js';
 import { NEXT_TUNING } from '../graph/view-tuning.js';
 import { MENU_TUNING } from './direct-edit-tuning.js';
 import { EditPanel } from './EditPanel.js';
@@ -192,6 +192,26 @@ function useDirectEditKeys(): void {
   }, []);
 }
 
+// lane 19, step 20: Tab from a proposal goes on through its column, drawn or not, Shift+Tab from the first one back to its row
+function useProposalTab(): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (!target?.classList.contains('react-flow__node')) return;
+      const id = target.getAttribute('data-id');
+      if (id === null || !isInferredId(id)) return;
+      const stop = proposalTab(useGraphStore.getState().nodes, id, e.shiftKey);
+      if (!stop) return;
+      e.preventDefault();
+      e.stopPropagation();
+      focusStop(stop);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+}
+
 // ctrl+z or cmd+z undoes the newest write when no text field has the focus. inside one it stays the
 // browser's own text undo. delete or backspace removes the wire picked with a click.
 function useWireEditKeys(): void {
@@ -315,6 +335,7 @@ export function App(): JSX.Element {
   useLiveUpdates(live);
   useDirectEditKeys();
   useWireEditKeys();
+  useProposalTab();
   const handleNodesChange = useCallback(onSelectionChange, []);
 
   if (status === 'error' && errorMessage) {

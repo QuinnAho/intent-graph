@@ -12,7 +12,7 @@ import { focusNode } from './direct-edit-actions.js';
 import { revealNode } from './fold-actions.js';
 import { selectOnly } from './edit-model.js';
 import { acceptedNotice, dismissedNotice, nextInferred } from './inferred-model.js';
-import { pressTooSoon, settleFailedNotice, settleStep } from './next-proposal-model.js';
+import { pressTooSoon, settleFailedNotice, settleStep, type TabStop } from './next-proposal-model.js';
 import { refuseEdit } from './wire-edit-actions.js';
 
 const titleOf = (id: string): string => {
@@ -34,6 +34,24 @@ export function focusWhenDrawn(id: string | null, frames: number = NEXT_TUNING.f
   el?.focus({ preventScroll: true });
   if (el && document.activeElement === el) return;
   if (frames > 0) window.requestAnimationFrame(() => focusWhenDrawn(id, frames - 1));
+}
+
+/** the focus on a Tab stop. a node outside the window is brought into view first, it is not in the page until then */
+export function focusStop(stop: Exclude<TabStop, null>): void {
+  if (stop.kind === 'node') {
+    const drawn = document.querySelector(`.react-flow__node[data-id="${CSS.escape(stop.id)}"]`) !== null;
+    if (!drawn) useUiStore.getState().focusView(stop.id);
+    focusWhenDrawn(stop.id);
+    return;
+  }
+  const go = (frames: number): void => {
+    const row = document.querySelector<HTMLElement>(`[data-fold-row="${CSS.escape(stop.key)}"]`);
+    row?.focus({ preventScroll: true });
+    if (row && document.activeElement === row) return;
+    if (frames === NEXT_TUNING.focusFrames && !row) useUiStore.getState().focusView(stop.key);
+    if (frames > 0) window.requestAnimationFrame(() => go(frames - 1));
+  };
+  go(NEXT_TUNING.focusFrames);
 }
 
 // where the page put the focus after the last press. the live update that takes the pressed node away draws
