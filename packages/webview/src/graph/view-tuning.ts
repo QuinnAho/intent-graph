@@ -76,6 +76,21 @@ export const PROPOSAL_TUNING = {
   minContrast: 4.5,
 } as const;
 
+// a proposal's drawn height, so a column of them stacks tight (lane 18 polish). read off the drawn card at 6eb595a:
+// header padding 12 and 12 around 18 px title lines, the header at least 44, the row of words 31, the "same as" line 18
+// with its 2 px gap, the dashed border 1.5 on each side. the old estimate gave 66 to 86 px more.
+export const PROPOSAL_SIZE = {
+  headPadPx: 24,
+  headMinPx: 44,
+  wordRowPx: 31,
+  sameAsPx: 18,
+  borderPx: 3,
+  // the title's room is the node width less the border 3, header padding 28, icon 18 and its gap 10
+  titleChromePx: 59,
+  // the title's weight and size, the family is the page's own
+  titleFont: '600 13px',
+} as const;
+
 // the minimap and the line that says the view holds part of the graph (lane 17)
 export const OVERVIEW_TUNING = {
   // the minimap is off until the code block has its own layout (owner, 2026-11-29). its code stays.
