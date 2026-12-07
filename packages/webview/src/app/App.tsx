@@ -283,6 +283,8 @@ export function App(): JSX.Element {
     if (!next) return;
     useGraphStore.getState().setGraph(next, useGraphStore.getState().edges);
     useUiStore.getState().setPendingSelect(null);
+    // the layout that brought it may have put it out of view, the panel's own pan waits out a double-click (lane 18)
+    useUiStore.getState().pickInView(pendingSelect);
   }, [nodes, pendingSelect]);
 
   useLiveUpdates(live);

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { freeArea, viewToClearPanel, type Box } from '../src/graph/keep-in-view.js';
+import { useUiStore } from '../src/store/ui-slice.js';
 
 const canvas = { width: 1280, height: 800 };
 const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -28,5 +29,30 @@ describe('viewToClearPanel', () => {
     expect(overlaps(s, panel)).toBe(false);
     expect(s.x).toBeGreaterThanOrEqual(freeArea(canvas, true).x - 0.001);
     expect(viewToClearPanel({ x: 1800, y: 300, width: 100, height: 40 }, { x: 0, y: 0, zoom: 0.5 }, canvas)!.zoom).toBe(0.5);
+  });
+});
+
+// lane 18, measured in e2e-readable at 1440 by 900 on the fourth accept: the canvas is 801 high, the click on the
+// fourth proposal panned the view to y -650.25, then the accept laid the concept (at 30,30) out in two columns with
+// the new intent at 54,436 in it. so the intent stood at y 466 - 650.25 = -184.25 on the canvas, undrawn.
+// worked by hand: free area x 24 w 1004, y 24 h 753, the pan centres it at y 24 + 376.5 - (466 + 36.5) = -102.
+describe('the page brings a node it just picked into view', () => {
+  it('asks the canvas once per pick, and the panel rule moves the fourth accepted intent back in', () => {
+    const ui = useUiStore.getState();
+    ui.pickInView('intent-readable-proposal-4-for-the-calculator');
+    const first = useUiStore.getState().viewPick;
+    ui.pickInView('intent-readable-proposal-4-for-the-calculator');
+    const second = useUiStore.getState().viewPick;
+    const canvas1440 = { width: 1440, height: 801 };
+    const accepted: Box = { x: 84, y: 466, width: 420, height: 73 };
+    const late = { x: 232, y: -650.25, zoom: 1 };
+    const next = viewToClearPanel(accepted, late, canvas1440);
+    const s = screen(accepted, next!);
+    console.warn(`pick ${JSON.stringify(first)} then seq ${second?.seq}; intent at y ${accepted.y + late.y} before, pan ${JSON.stringify(next)}, then at y ${s.y} to ${s.y + s.height}`);
+    expect(first).toEqual({ id: 'intent-readable-proposal-4-for-the-calculator', seq: (second?.seq ?? 0) - 1 });
+    expect(next).toEqual({ zoom: 1, x: 232, y: -102 });
+    const free = freeArea(canvas1440, true);
+    expect(s.y).toBeGreaterThanOrEqual(free.y);
+    expect(s.y + s.height).toBeLessThanOrEqual(free.y + free.height);
   });
 });

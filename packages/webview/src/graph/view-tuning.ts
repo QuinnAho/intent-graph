@@ -193,6 +193,10 @@ export const PANEL_TUNING = {
   minZoom: 0.1,
   // wait for the layout to settle after a selection before moving the view, ms
   settleMs: 250,
+  // how long the view glides when it moves a node clear of the panel, ms
+  panMs: 200,
+  // lane 18: frames a node the page just picked may take to be measured before the view gives up on it
+  pickFrames: 10,
   // a new selection waits this long before the panel opens, so a double-click lands on the node twice, ms
   doubleClickMs: 250,
   // lane 17: under this window width the panel is a sheet at the foot, at most this share of the canvas height
