@@ -2,7 +2,7 @@
 import type { Node } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
-import { FOLD_BOX_ID, applyFold, foldCounts, foldKeyOf, foldRowLabel, foldToOpen, foldOf, keepHeldRows, withHeldRow, withoutFoldBox } from '../src/graph/fold-model.js';
+import { FOLD_BOX_ID, applyFold, firstShownProposal, foldCounts, foldKeyOf, foldRowLabel, foldToOpen, foldOf, keepHeldRows, withHeldRow, withoutFoldBox } from '../src/graph/fold-model.js';
 import { layoutNested } from '../src/graph/layout/nested.js';
 import { shouldRefit } from '../src/graph/fit-model.js';
 
@@ -165,5 +165,17 @@ describe('keepHeldRows', () => {
     expect(foldOf(kept.find((x) => x.id === 'c1'))).toEqual({ key: 'c1', count: 2, open: true, heldRow: { top: 234, width: 150 } });
     expect(foldOf(kept.find((x) => x.id === 'c2'))).toEqual({ key: 'c2', count: 1, open: false });
     expect(kept.find((x) => x.id === 'i1')).toBe(next.find((x) => x.id === 'i1'));
+  });
+});
+
+describe('firstShownProposal', () => {
+  it('is the top of the first column of an open fold, and none for a closed one', () => {
+    // c1 open: a stands at 0,300 and b at 0,150, one column, so b is first. c2 closed: c hidden, none
+    const nodes = applyFold(graph(), new Set(['c1'])).map((x) => (x.id === 'inferred:a' ? { ...x, position: { x: 0, y: 300 } } : x.id === 'inferred:b' ? { ...x, position: { x: 0, y: 150 } } : x));
+    expect(firstShownProposal(nodes, 'c1')).toBe('inferred:b');
+    expect(firstShownProposal(nodes, 'c2')).toBeNull();
+    // two columns: the left one comes first even when its top is lower
+    const two = nodes.map((x) => (x.id === 'inferred:b' ? { ...x, position: { x: 500, y: 0 } } : x));
+    expect(firstShownProposal(two, 'c1')).toBe('inferred:a');
   });
 });

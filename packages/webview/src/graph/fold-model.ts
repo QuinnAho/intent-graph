@@ -34,6 +34,14 @@ export function foldKeyOf(n: Node, ids: ReadonlySet<string>): string | null {
   return n.parentId !== undefined && ids.has(n.parentId) ? n.parentId : FOLD_BOX_ID;
 }
 
+/** the first proposal an open fold shows, top of its first column, so Tab from the row goes there (lane 18 polish) */
+export function firstShownProposal(nodes: ReadonlyArray<Node>, key: string): string | null {
+  const ids = new Set(withoutFoldBox(nodes).map((n) => n.id));
+  const shown = nodes.filter((n) => n.hidden !== true && foldKeyOf(n, ids) === key);
+  shown.sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
+  return shown[0]?.id ?? null;
+}
+
 /** the graph as the server sent it, without the root box */
 export function withoutFoldBox(nodes: ReadonlyArray<Node>): Node[] {
   return nodes.filter((n) => !isFoldBox(n));
