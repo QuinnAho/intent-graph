@@ -1,6 +1,6 @@
 // how much room a spec node's title needs. pure, so the layout and the tests share it.
 
-import { TITLE_TUNING } from '../view-tuning.js';
+import { PROPOSAL_SIZE, TITLE_TUNING } from '../view-tuning.js';
 
 /** lines a title takes when wrapped at word breaks into `widthPx`, a long word breaks too */
 export function titleLines(label: string, widthPx: number): number {
@@ -28,10 +28,45 @@ export function titleLines(label: string, widthPx: number): number {
   return lines;
 }
 
+/**
+ * lines a title takes in `widthPx` with real text widths: a line breaks after a space or a hyphen, as the browser
+ * breaks it, and a word wider than a line breaks anywhere (the title has overflow-wrap anywhere)
+ */
+export function titleLinesBy(label: string, widthPx: number, widthOf: (s: string) => number): number {
+  const parts = label.trim().split(/\s+/).filter((w) => w.length > 0).flatMap((w) => w.split(/(?<=-)(?=.)/).map((text, i) => ({ text, spaced: i === 0 })));
+  const space = widthOf(' ');
+  let lines = 1;
+  let used = 0;
+  for (const p of parts) {
+    const w = widthOf(p.text);
+    const add = used === 0 ? w : used + (p.spaced ? space : 0) + w;
+    if (add <= widthPx) {
+      used = add;
+      continue;
+    }
+    if (used > 0) lines += 1;
+    const whole = Math.max(0, Math.ceil(w / widthPx) - 1);
+    lines += whole;
+    used = w - whole * widthPx;
+  }
+  return lines;
+}
+
 /** width left for the title text in a node `nodeWidth` wide */
 export function titleWidth(nodeWidth: number, hasWarnings: boolean): number {
   const marks = TITLE_TUNING.statusMarkPx + TITLE_TUNING.driftMarkPx + (hasWarnings ? TITLE_TUNING.warningMarkPx : 0);
   return nodeWidth - TITLE_TUNING.headerChrome - marks;
+}
+
+/**
+ * a proposal card's drawn height: its header around the title, the row of words and the "same as" line. with real
+ * text widths it is the drawn height, without them the title's lines are estimated as for a spec node
+ */
+export function proposalHeight(label: string, nodeWidth: number, sameAs: boolean, widthOf: ((s: string) => number) | null): number {
+  const room = nodeWidth - PROPOSAL_SIZE.titleChromePx;
+  const lines = widthOf ? titleLinesBy(label, room, widthOf) : titleLines(label, room);
+  const head = Math.max(PROPOSAL_SIZE.headMinPx, PROPOSAL_SIZE.headPadPx + lines * TITLE_TUNING.lineHeight);
+  return head + PROPOSAL_SIZE.wordRowPx + (sameAs ? PROPOSAL_SIZE.sameAsPx : 0) + PROPOSAL_SIZE.borderPx;
 }
 
 /** height of a spec node: the base height, plus a line for each extra title line */

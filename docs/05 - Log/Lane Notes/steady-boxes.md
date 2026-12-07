@@ -153,4 +153,25 @@ Not in this round: what is selected after an accept, where the panel lives, the 
 
 ### Builder notes, polish round
 
+- The 84 px, measured on the 16 drawn cards of the largest concept: the layout's estimate of a proposal ran 66 to 86 px over the drawn card. 36 to 54 px of it is the title: the estimate wraps it in 170 px, the room a declared node leaves beside its status and drift marks, at 7.8 px a character, so it counted 4 or 5 lines. A proposal draws no marks, its title has 361 px and every one of the 16 draws on 2 lines. The other 30 px is the base: 76 plus 30 for the row of words, where the card draws a 44 to 60 px header, a 31 px row of words and a 3 px border. `footOf` adds nothing to a closed proposal.
+- The fix, proposals only: `getLayoutSize` sizes a proposal with no marks by `proposalHeight` in `layout/title-room.ts`, the drawn parts from `PROPOSAL_SIZE` in `view-tuning.ts`. The title's lines come from `titleLinesBy`, which wraps with real text widths read from a canvas (`layout/text-width.ts`) before anything is painted, breaking after a space or a hyphen as the browser does. Where there is no canvas (the unit tests) it estimates as before. Declared nodes keep their estimate, so the first view is the same to the pixel (the e2e home checks hold). Even without the marks, the 7.8 px estimate would have given 2 of the 16 cards a third line, 18 px of air, so it measures.
+- Result: 15 of 15 gaps between cards are 32 px against `rowGapPx` 32. The "N code" chip above a card takes 23 px, so 9 px stay clear of the card over it.
+- One column: `columnRows` is 24. The old 8 is in a comment beside it with the numbers below. The fixture's 40 proposals still go in two columns of 20, so the two-column path stays tested.
+- The push: a pair keeps its smaller home gap only when the two faced each other at home (their spans overlapped across the way of the push). A pair that only meets after a push or a growth gets the whole 64. Nothing grown is still home at once. Unit test with the measured case: b pushed 484 px right now stands 64 px over c, not 20.
+- Tab: the row's key handler sends Tab to the first proposal of an open fold, the top of its first column (`firstShownProposal` in `fold-model.ts`). The nodes keep their order. Shift+Tab is left to the page. `e2e-fold` checks it on the fixture.
+- `e2e-fold` prints the gaps between cards of the largest concept on the repo copy and fails when one is more than 4 px off `rowGapPx`.
+- Files outside the list: `FoldRow.tsx` (the Tab, 9 lines). No older assertion changed.
+- Open, not fixed: `e2e-readable` failed 1 of 3 at the final code commit, CPU 2 to 23 percent, "the accepted intent intent-readable-proposal-4-for-the-calculator is not selected", the same line as round 3. The other 2 passed. Not measured. The guess to test first: with tight rows the fourth accept puts the new intent outside the drawn area, and `KeepPickInView` gives up on a node that is never measured. The time box ran out before a probe.
+
+Frames in `.runs/frames-lane18/polish/` (not in git): `one-1440`, `one-700`, `two-1440`, `two-700`. Each is the page as it opens (start corner, zoom 0.7), the largest concept unfolded by a click, then the view dragged straight up so its row stands 60 px under the canvas top.
+
+| | size unfolded | others moved | code block drop | proposals whole in the window |
+|---|---|---|---|---|
+| one column, 1440 by 900 | 498 by 2546 | 0 of 10 | 1962 px | 8 of 16 |
+| one column, 700 by 900 | 498 by 2546 | 0 of 10 | 1962 px | 0 of 16, the column is cut about 35 px by the right edge |
+| two columns, 1440 by 900 | 982 by 1520 | 0 of 10 | 936 px | 16 of 16 |
+| two columns, 700 by 900 | 982 by 1520 | 0 of 10 | 936 px | 0 of 16, the first column cut the same, the second not drawn |
+
+Before this round two columns were 982 by 2158 with a 1574 px drop. At 700 px neither shape fits, because the start corner puts the concept's left edge about 400 px in. Making a narrow window show the column whole needs the view to move on unfold, which this round left alone.
+
 ### Results, polish round

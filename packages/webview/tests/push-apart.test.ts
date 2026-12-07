@@ -72,6 +72,23 @@ describe('pushApart', () => {
     expect(out.get('d')).toEqual({ x: 200, y: 1164 });
   });
 
+  it('keeps the whole gap to a box it only met because of the push', () => {
+    // the measured case: a concept unfolds in two columns and gets 484 px wider (498 to 982). b stood 64 px right of it,
+    // c stood 20 px under b's foot but off to the right, a diagonal, so they never faced each other at home.
+    // a: 0..498 wide, 150 tall. b: x 562, 300 by 200. c: x 900, y 220, 300 by 100.
+    // c lies below a (220 >= 150) but a's foot plus 64 is 214, above c, so a moves nothing down.
+    // b is pushed right to 982 + 64 = 1046 and now spans 1046..1346, across c's 900..1200.
+    // before: c kept the home gap of 20 and stayed at 220. now: b's foot 200 + 64 = 264.
+    const out = pushApart([box('a', 0, 0, 498, 150, 982, 150), box('b', 562, 0, 300, 200), box('c', 900, 220, 300, 100)], GAP);
+    show('met by the push', out);
+    expect(out.get('a')).toEqual({ x: 0, y: 0 });
+    expect(out.get('b')).toEqual({ x: 1046, y: 0 });
+    expect(out.get('c')).toEqual({ x: 900, y: 264 });
+    // the same boxes with nothing grown are home to the pixel
+    const home = pushApart([box('a', 0, 0, 498, 150), box('b', 562, 0, 300, 200), box('c', 900, 220, 300, 100)], GAP);
+    expect(home.get('c')).toEqual({ x: 900, y: 220 });
+  });
+
   it('does not depend on the order the boxes come in', () => {
     const boxes = [box('a', 0, 0, 100, 100, 300, 600), box('b', 0, 164, 100, 100, 100, 300), box('c', 164, 0, 100, 100), box('d', 0, 500, 200, 100)];
     const one = pushApart(boxes, GAP);

@@ -50,6 +50,9 @@ const BACK_PX = 1;
 // the lane's switch, read from the tuning. off gives back the full layout and these checks are skipped
 const steadyBlock = /STEADY_TUNING = \{([\s\S]*?)\} as const/.exec(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'))?.[1] ?? '';
 const STEADY = /^\s*on: true,/m.test(steadyBlock);
+// polish round: the room between two proposal cards in a column, read from the tuning, and how far a drawn gap may miss it
+const ROW_GAP_PX = Number(/^\s*rowGapPx: (\d+),/m.exec(steadyBlock)?.[1] ?? NaN);
+const GAP_SLACK_PX = 4;
 
 const fixture = join(root, 'tests', 'fixtures', 'live-workspace');
 const cli = join(root, 'packages', 'skill', 'src', 'live', 'cli.ts');
@@ -415,6 +418,18 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction((k) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === 'true', CONCEPT, { timeout: SHOW_LIMIT_MS }).catch(() => {});
   if ((await page.evaluate(readFold)).rows.find((r) => r.key === CONCEPT)?.open !== true) await fail('Enter on the row did not unfold');
+  // polish round: with the row open, Tab goes on to its first proposal, the top of its first column
+  await settled(page);
+  await page.locator(`[data-fold-row="${CONCEPT}"]`).focus();
+  await page.keyboard.press('Tab');
+  const tabTo = await page.evaluate(() => {
+    const at = document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id') ?? null;
+    const place = (el) => /translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(el.style.transform)?.slice(1).map(Number) ?? [NaN, NaN];
+    const kids = [...document.querySelectorAll('.react-flow__node[data-id^="inferred:inf-c"]')].map((el) => ({ id: el.getAttribute('data-id'), p: place(el) }));
+    kids.sort((a, b) => a.p[0] - b.p[0] || a.p[1] - b.p[1]);
+    return { at, first: kids[0]?.id ?? null };
+  });
+  if (!tabTo.first || tabTo.at !== tabTo.first) await fail(`Tab from the open row went to ${tabTo.at}, not its first proposal ${tabTo.first}`);
   await page.locator(`[data-fold-row="${CONCEPT}"]`).focus();
   await page.keyboard.press(' ');
   await page.waitForFunction((k) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === 'false', CONCEPT, { timeout: SHOW_LIMIT_MS }).catch(() => {});
@@ -433,7 +448,7 @@ try {
   }
   if (reached.length < 2) await fail(`Tab reached ${reached.length} of 2 fold rows`);
   if (!ring) await fail('a fold row with the focus shows no ring');
-  console.log(`ok keys (${secs()}s) - Enter unfolds, Space folds, Tab reaches ${reached.join(' then ')} with a ring`);
+  console.log(`ok keys (${secs()}s) - Enter unfolds, Tab from the open row goes to its first proposal ${tabTo.at}, Space folds, Tab reaches ${reached.join(' then ')} with a ring`);
 
   // the bar's count unfolds the concept of the next proposal and selects it
   await page.locator('[data-inferred-count] button').click();
@@ -759,6 +774,21 @@ try {
       const openSize = one[biggest.key];
       console.log(`lane 18 unfold ${biggest.key}: ${m.moved} of ${m.others} other top-level boxes moved, at most ${m.most} px. the concept ${homeSize.w} by ${homeSize.h} to ${openSize.w} by ${openSize.h}. code block: ${cs.n} drawn nodes dropped ${Math.round(cs.min)} to ${Math.round(cs.max)} px, sideways ${Math.round(cs.sideways)}`);
       if (m.bad.length) await fail(`lane 18 unfold of ${biggest.key}: ${m.bad.slice(0, 3).join(' | ')}`);
+      // polish round: the gap from one drawn card's foot to the next card's top in a column is rowGapPx, within GAP_SLACK_PX
+      const cols = new Map();
+      for (const n of shape.graph.nodes) {
+        const c = one[n.id];
+        if (!n.inferred || shape.parents[n.id] !== biggest.key || !c) continue;
+        cols.set(c.x, [...(cols.get(c.x) ?? []), c]);
+      }
+      const gaps = [];
+      for (const list of cols.values()) {
+        list.sort((a, b) => a.y - b.y);
+        for (let i = 1; i < list.length; i++) gaps.push(Math.round((list[i].y - list[i - 1].y - list[i - 1].h) * 10) / 10);
+      }
+      const offGap = gaps.filter((g) => Math.abs(g - ROW_GAP_PX) > GAP_SLACK_PX);
+      console.log(`lane 18 card gaps in ${biggest.key}: ${cols.size} column(s), ${gaps.length} gaps ${Math.min(...gaps)} to ${Math.max(...gaps)} px, rowGapPx ${ROW_GAP_PX}`);
+      if (!Number.isFinite(ROW_GAP_PX) || gaps.length === 0 || offGap.length) await fail(`lane 18: ${offGap.length} of ${gaps.length} card gaps in ${biggest.key} are more than ${GAP_SLACK_PX} px off ${ROW_GAP_PX}: ${offGap.slice(0, 6).join(', ')}`);
       if (cs.n === 0 || cs.max - cs.min > BACK_PX || cs.sideways > BACK_PX || cs.min < -BACK_PX) await fail(`lane 18: the code block did not move as one straight drop: ${JSON.stringify(cs)}`);
       await toggleRow(second.key, true);
       const ab = onlySpec(await readNow());

@@ -29,7 +29,8 @@ export function wayOf(a: HomeBox, b: HomeBox): 'down' | 'right' | null {
 
 /**
  * every box at home unless a box above or beside it grew or was pushed into it. then it moves the least
- * it must, in one direction, and keeps `gap` from that box (or its home gap, when that was smaller).
+ * it must, in one direction, and keeps `gap` from that box (or its home gap, when the two faced each other at home
+ * and that gap was smaller).
  * a pushed box pushes the next one on.
  */
 export function pushApart(boxes: ReadonlyArray<HomeBox>, gap: number): Map<string, PushedPlace> {
@@ -47,16 +48,20 @@ export function pushApart(boxes: ReadonlyArray<HomeBox>, gap: number): Map<strin
         const way = wayOf(a, b);
         if (way === null) continue;
         const pb = at.get(b.id)!;
+        // a pair that faced each other at home keeps its home gap when that was smaller. a pair that only meets now,
+        // after a push or a growth, gets the whole gap (polish round: a diagonal 20 px had become a 20 px gap)
         if (way === 'down') {
           const across = Math.min(pa.x + a.nowWidth, pb.x + b.nowWidth) - Math.max(pa.x, pb.x);
-          const need = pa.y + a.nowHeight + Math.min(gap, b.y - (a.y + a.height));
+          const faced = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 0;
+          const need = pa.y + a.nowHeight + (faced ? Math.min(gap, b.y - (a.y + a.height)) : gap);
           if (across > 0 && pb.y < need) {
             pb.y = need;
             moved = true;
           }
         } else {
           const across = Math.min(pa.y + a.nowHeight, pb.y + b.nowHeight) - Math.max(pa.y, pb.y);
-          const need = pa.x + a.nowWidth + Math.min(gap, b.x - (a.x + a.width));
+          const faced = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 0;
+          const need = pa.x + a.nowWidth + (faced ? Math.min(gap, b.x - (a.x + a.width)) : gap);
           if (across > 0 && pb.x < need) {
             pb.x = need;
             moved = true;

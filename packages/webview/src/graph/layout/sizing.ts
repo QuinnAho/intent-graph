@@ -10,8 +10,9 @@ import type { Node } from '@xyflow/react';
 
 import type { NodeKind } from '../nodes/nodeIcons.js';
 import { getDefaultChromeSize } from '../nodes/shared/nodeChrome.js';
-import { TITLE_TUNING, VIEW_TUNING } from '../view-tuning.js';
-import { specNodeHeight } from './title-room.js';
+import { PROPOSAL_SIZE, TITLE_TUNING, VIEW_TUNING } from '../view-tuning.js';
+import { canvasTextWidth } from './text-width.js';
+import { proposalHeight, specNodeHeight } from './title-room.js';
 
 export interface NodeLayoutSize {
   width: number;
@@ -38,9 +39,14 @@ export function getLayoutSize(node: Node): NodeLayoutSize {
     if (fn) {
       const size = fn(node);
       if (!TITLE_KINDS.has(kind)) return size;
-      const data = node.data as { label?: unknown; warnings?: ReadonlyArray<string>; inferred?: { restates?: unknown } };
+      const data = node.data as { label?: unknown; warnings?: ReadonlyArray<string>; inferred?: { restates?: unknown }; checkStatus?: unknown; drift?: unknown };
       const label = typeof data.label === 'string' ? data.label : '';
       const hasWarnings = (data.warnings?.length ?? 0) > 0;
+      // lane 18 polish: a proposal with no marks is sized as it draws, so its column stacks tight. a declared node keeps its estimate
+      if (data.inferred && !hasWarnings && data.checkStatus === undefined && data.drift === undefined) {
+        const height = proposalHeight(label, VIEW_TUNING.specNodeWidth, (data.inferred.restates ?? null) !== null, canvasTextWidth(PROPOSAL_SIZE.titleFont));
+        return { width: size.width, height };
+      }
       const height = specNodeHeight(label, VIEW_TUNING.specNodeWidth, hasWarnings, size.height);
       // an inferred node carries a row of words, and a "same as" line when it restates a declared intent
       const extra = data.inferred ? TITLE_TUNING.inferredRowPx + (data.inferred.restates ? TITLE_TUNING.sameAsRowPx : 0) : 0;

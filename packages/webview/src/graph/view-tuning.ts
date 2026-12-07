@@ -45,8 +45,13 @@ export const STEADY_TUNING = {
   on: true,
   // the least room between a box and one it pushed, px. a pair that sat closer at home keeps its home gap
   gapPx: 64,
-  // unfolded proposals stand in one column up to this many, then in two columns of even length
-  columnRows: 8,
+  // unfolded proposals stand in one column up to this many, then in two columns of even length. 24 puts every concept
+  // of this repo (16 at most) in one column, which a narrow panel shows and which pushes no neighbour sideways.
+  // the old value is 8. largest concept, 16 proposals, start view at zoom 0.7, measured in the polish round:
+  // two columns 982 by 1520, one column 498 by 2546. 0 of 10 other boxes moved either way. code block drops 936 or 1962 px.
+  // whole proposals, view panned so the row is at the top: at 1440 by 900 16 of 16 in two columns, 8 of 16 in one.
+  // at 700 by 900 0 of 16 either way, the one column is cut by the right edge too and the second is not drawn
+  columnRows: 24,
   // room between the two columns, and between two proposals in a column, px
   columnGapPx: 64,
   rowGapPx: 32,
@@ -74,6 +79,21 @@ export const PROPOSAL_TUNING = {
   // the words under the title are drawn this much fainter again
   wordOpacity: 0.85,
   minContrast: 4.5,
+} as const;
+
+// a proposal's drawn height, so a column of them stacks tight (lane 18 polish). read off the drawn card at 6eb595a:
+// header padding 12 and 12 around 18 px title lines, the header at least 44, the row of words 31, the "same as" line 18
+// with its 2 px gap, the dashed border 1.5 on each side. the old estimate gave 66 to 86 px more.
+export const PROPOSAL_SIZE = {
+  headPadPx: 24,
+  headMinPx: 44,
+  wordRowPx: 31,
+  sameAsPx: 18,
+  borderPx: 3,
+  // the title's room is the node width less the border 3, header padding 28, icon 18 and its gap 10
+  titleChromePx: 59,
+  // the title's weight and size, the family is the page's own
+  titleFont: '600 13px',
 } as const;
 
 // the minimap and the line that says the view holds part of the graph (lane 17)
