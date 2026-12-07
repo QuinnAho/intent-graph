@@ -29,6 +29,8 @@ Six research passes that day are summed up in [[2026-12-07 Next IDE - Approaches
 7. **Layers by seams.** The spec format, a core with no window, one protocol, the harness, the view, and thin shells. The core sends what changed by id, never a whole graph. The move is one layer at a time, never a rewrite.
 8. **Budgets are checks.** 100 ms from a click to a response under the pointer and 1 s to a settled page, held by a check in the gate.
 9. **The layout of a game editor.** The graph is the viewport. Around it: an outliner, details, a content browser, an output log and a toolbar that runs agents and the gate. A selection fills the details, F frames it, and layouts are saved by name.
+10. **A proof has to be able to fail.** Research of 2026 shows agents passing the tests they can see and failing hidden ones, and "verified" results that were bound to nothing. So an intent shows the checks its builder could see and the held-back ones apart, each check is audited by breaking the behaviour on purpose, and the spec and the held-back checks stay owned by a person. Agents propose.
+11. **A cheap path for a small change.** A fix that changes no intent needs no new node and no ceremony. The graph is where a person decides, not a form to fill in.
 
 ## Consequences
 

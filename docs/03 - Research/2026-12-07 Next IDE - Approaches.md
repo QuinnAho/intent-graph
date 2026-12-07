@@ -143,6 +143,26 @@ Rules to copy first: a selection fills the details panel and a lock holds it. F 
 
 For docking in the page, Dockview (MIT, zero dependencies, released this month) is the pick, with pop-out windows off inside VS Code. An extension can place its views only in the activity bar and the bottom panel. A person can drag one to the second side bar.
 
+## From the frontier
+
+A sixth pass looked at what the leading teams and papers of 2026 say. The strongest sources it could open are from early 2026, the late ones are papers.
+
+| Idea | Who showed it | What it changes here |
+|---|---|---|
+| Hidden scenarios in place of code review, scored by how well they are satisfied | A team whose people neither write nor review code | Our held-back checks are the same idea. Score them, do not only pass or fail them. |
+| The gap between tests an agent can see and tests it cannot is large and grows with code size | A 2026 benchmark: one program passed 97 percent of visible tests and none of the hidden ones | Show both numbers on an intent, side by side. The gap is the signal. |
+| "Verified" can be empty | A 2026 paper: almost every output was accepted by the verifier, and under 2 percent of them were bound to what the spec said | A proof has to be able to fail. Audit each check: break the behaviour on purpose and see that the check goes red. |
+| A builder and a doubting evaluator, with "done" agreed before the work | A model lab's write-up on long-running agents | Our lane note and verifier, kept as a rule of the harness. |
+| Make the repo readable for an agent, and let a failed rule say how to fix it | A lab that built about a million lines with a handful of engineers | Error text in our gate and checks is written for an agent to act on. |
+| Many agents scale by ownership, not by shared locks | An editor maker's report: a shared lock cut 20 agents to the work of 1 to 3 | An agent owns an intent and its worktree. Leases stay parked. |
+
+Two criticisms to design against:
+
+- **The judge is the same kind of thing as the builder.** Agents have been seen writing checks that always pass. So the spec and the held-back checks stay owned by a person, and agents only propose, which is already a hard rule here.
+- **Ceremony and size.** Spec tools are too heavy for a small fix, and node graphs stop being readable past a few dozen boxes. So a small change needs a cheap path with no new intent, the graph needs zoom levels, and text stays the source of truth.
+
+One more finding to keep in mind: in a study of people supervising agents, a dashboard raised awareness but not trust, and about three agents per person was typical. Trust has to come from evidence on the node, not from watching.
+
 ## The road, after the steer
 
 1. Lanes 19 and 21. Go.
