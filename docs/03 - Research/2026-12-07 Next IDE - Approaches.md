@@ -110,6 +110,49 @@ This is a move by seams, one layer at a time, never a rewrite. TypeScript stays.
 3. **Speed before the dock?** Yes (recommended) or the dock first.
 4. **The ACP spike:** one day, yes or later.
 
+The owner answered the list with one yes the same night, and added a steer. The rest of this note is that steer, checked against two more research passes.
+
+## The owner's steer
+
+Paraphrased: protocols such as MCP will fade, and code and files are the lasting interface for agents, because that is what models are trained on. Open models that run on a person's own machine will dominate in time, the way the personal computer did, so the tool must support every harness and lean on things that last. An agent protocol may do for now, but finer control may be needed, and an open harness such as OpenCode could be what orchestrates. Seeing what an agent does and why matters most. The whole tool should feel like a 3D editor, not literally: a viewport with panels around it.
+
+| The view | What the research found | What we do with it |
+|---|---|---|
+| Protocols fade, code and files last | Mixed. For it: two engineering posts show agents doing better when they write code against an API than when they call tools one by one (one example went from 150,000 to 2,000 tokens, given as an example and not a benchmark). The agent-era conventions that spread widest are plain files: `AGENTS.md` and skills as folders of markdown and scripts. Against it: MCP sits under a foundation, its use is still rising by the numbers found, and "MCP is dead" is blog talk so far. | Do not bet either way. Build on what has lasted decades: files, git, a command with an exit code, lines of JSON. Our graph queries and checks ship as a command-line tool with JSON output and as a typed library. MCP and an editor protocol are thin adapters over the same commands, cheap to keep and cheap to drop. This replaces "MCP for giving an agent the graph" in the table above. |
+| Open models will dominate | Not shown yet. One open model was found that can drive a coding agent on a single machine with about 48 GB of memory. Larger ones need server hardware, and nobody has measured the gap to closed models on equal terms. A local runner's small default context breaks tool calls without a word. | First-class by design, not by bet. The model port already speaks to any OpenAI-compatible endpoint. Run one local model against our own gate and print what it passes. The graph is an advantage here: one intent with its code and checks is a small, exact context, which is what a small model needs. |
+| An open harness for fine control | OpenCode (MIT) gave the most control of those read: an ordered session log and a hook on every tool call, prompt and model request. Codex has the clearest JSON event stream, with reasoning and token counts. Pi (MIT) is the smallest to wrap. | The agent port stays ours and stays small: a task is a worktree, a prompt file and a command, and a run is a record. Adapters in this order: an open harness for depth, a JSON stream as the second, Claude Code as today, the agent protocol as one more. No harness becomes the foundation, so any of them can be swapped. |
+| What an agent does and why | No shared format for an agent's run exists yet, and the tracing conventions are still moving. | Our own small event log per run, lines of JSON with an export, drawn on the graph. Lane 15 and the run record move up. |
+| The feel of a 3D editor | The game engine editors read share one skeleton and a few rules. See below. | Lane 20's dock is the first panel of that layout. |
+
+## An editor laid out like a game engine's
+
+| Their panel | Holds, in our tool | In VS Code |
+|---|---|---|
+| Viewport | The graph | A web view |
+| Outliner | Concepts, intents and code as a tree, with search | A native tree view |
+| Details | What is selected (lane 20) | A web view |
+| Content browser | Spec files, code, checks, and the proposals waiting for a yes | The explorer does part of it |
+| Output log | Agent runs, gate results, and the why (lane 15) | A native output channel |
+| Toolbar with Play | Run an agent on the selected intents, run the gate | Commands and the status bar |
+| Timeline | The history of runs, and the graph at an earlier commit | A web view |
+| View modes | Spec only, with code, with agents, with drift | In the page |
+
+Depth without 3D is the zoom: concepts from far away, intents nearer, code nearest.
+
+Rules to copy first: a selection fills the details panel and a lock holds it. F frames what is selected, and one key gives a clean view without editor marks. Layouts are saved by name with a reset, and the bottom panel starts folded.
+
+For docking in the page, Dockview (MIT, zero dependencies, released this month) is the pick, with pop-out windows off inside VS Code. An extension can place its views only in the activity bar and the bottom panel. A person can drag one to the second side bar.
+
+## The road, after the steer
+
+1. Lanes 19 and 21. Go.
+2. The speed lane. Go.
+3. Lane 20, the dock, as the first panel of the editor layout. Go. An outliner and an output log are the next panels and need their own go.
+4. Lane 15, what the AI is thinking, which fills the output log.
+5. The harness layer: our commands with JSON output, the agent port with an open harness first, one event log, and one local model run against the gate.
+
+A proposed ADR carries this for the owner's yes: [[0034-a-graph-first-ide-on-things-that-last]].
+
 ## Sources and limits
 
 Full notes with a link per claim are kept outside the repo with the run records of 2026-12-07 (shells, harness, speed). Main sources: the Void, Zed, Positron and Theia project pages, the VS Code webview guide, the ACP repository and agents list, the MCP post of 2026-07-28, the React Flow release notes of 2026-11-16 and its performance page, the ELK documentation, and write-ups on spec-driven tools.
