@@ -1,7 +1,7 @@
 ---
 id: intent-developers-stay-in-their-editor
 title: Developers can use IntentGraph without leaving their editor
-parent: concept-plugin-first
+parent: concept-example-spec-driven-loop
 confidence: asserted
 owner: intentgraph-team
 priority: P0
@@ -10,7 +10,7 @@ target_kinds:
   - api
 status: draft
 created: 2026-04-29
-updated: 2026-04-29
+updated: 2026-11-29
 ---
 
 # Developers can use IntentGraph without leaving their editor

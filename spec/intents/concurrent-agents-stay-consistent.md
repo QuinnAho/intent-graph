@@ -1,7 +1,7 @@
 ---
 id: intent-concurrent-agents-stay-consistent
 title: Concurrent agent runs cannot race the graph into an inconsistent state
-parent: concept-agent-orchestration
+parent: concept-faithfulness-by-architecture
 confidence: asserted
 owner: intentgraph-team
 priority: P0
@@ -12,7 +12,7 @@ related:
   - intent-agent-runs-are-traceable
   - intent-graph-state-survives-crashes
 created: 2026-04-29
-updated: 2026-04-29
+updated: 2026-11-29
 ---
 
 # Concurrent agent runs cannot race the graph into an inconsistent state
