@@ -22,10 +22,12 @@ import { useGraphStore } from '../store/graph-slice.js';
 import { runLayout, type LayoutNodeInput, type LayoutEdgeInput } from '../graph/layout/index.js';
 import { getLayoutSize } from '../graph/layout/sizing.js';
 import { idsInParentLoop } from '../graph/parent-loops.js';
-import { layoutNested, parentsFirst, type Placement, type RunLayout } from '../graph/layout/nested.js';
+import { layoutNested, parentsFirst, type NestedOptions, type Placement, type RunLayout } from '../graph/layout/nested.js';
 import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
+import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
+import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
-import { FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, withoutFoldBox } from '../graph/fold-model.js';
+import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, keepHeldRows, withHeldRow, withoutFoldBox } from '../graph/fold-model.js';
 import { inferredOf } from '../app/inferred-model.js';
 import { applyNest, nestFootPx, nestOf, nestShape } from '../graph/nest-model.js';
 import { useUiStore } from '../store/ui-slice.js';
@@ -204,11 +206,12 @@ function foldShape(nodes: ReadonlyArray<Node>): string {
     .join('|');
 }
 
-// the root box is made again on every update, it keeps the place the layout gave it
+// the root box is made again on every update, it keeps the place the layout gave it. so does a held fold row (lane 18)
 function keepBoxPlace(prev: ReadonlyArray<Node>, next: Node[]): Node[] {
   const old = prev.find((n) => n.type === FOLD_BOX_KIND);
-  if (!old) return next;
-  return next.map((n) => (n.type === FOLD_BOX_KIND ? { ...n, position: old.position, ...(old.width !== undefined ? { width: old.width } : {}), ...(old.height !== undefined ? { height: old.height } : {}) } : n));
+  const kept = keepHeldRows(prev, next);
+  if (!old) return kept;
+  return kept.map((n) => (n.type === FOLD_BOX_KIND ? { ...n, position: old.position, ...(old.width !== undefined ? { width: old.width } : {}), ...(old.height !== undefined ? { height: old.height } : {}) } : n));
 }
 
 /** lay the graph out again after a fold opened or closed. the store stays ready throughout. */
@@ -340,23 +343,35 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
     return isSpec(n) ? { width: VIEW_TUNING.specNodeWidth, height: getLayoutSize(n).height } : getLayoutSize(n);
   };
 
+  // lane 18: home is the layout with every fold and intent closed. a toggle only places from home, no engine run
+  const homeGroups = STEADY_TUNING.on ? splitHome(nodes, isSpec) : null;
+  const blockLayout = async (slot: number, group: Node[]): Promise<Map<string, Placement>> => {
+    if (!homeGroups) return layoutBlock(String(slot), group, edges, sizeOf, nestedOpts);
+    const homeGroup = homeGroups[slot] ?? [];
+    const homePlaced = await layoutBlock(String(slot), homeGroup, edges, sizeOf, nestedOpts);
+    const home = new Map<string, HomePlace>();
+    for (const n of homeGroup) {
+      const p = homePlaced.get(n.id);
+      if (p) home.set(n.id, { position: p.position, size: p.size ?? sizeOf(n) });
+    }
+    // a concept's foot is its fold row, which holds its place when the proposals show
+    const rowOf = (n: Node): number => (n.type === 'concept' ? nestedOpts.footOf(n) : 0);
+    return steadyLayout({ nodes: group, home, sizeOf, footOf: nestedOpts.footOf, rowOf, freshBeside: FOLD_BOX_ID },{ ...VIEW_TUNING, ...STEADY_TUNING, bandGap: FOLD_TUNING.bandGap, edgePad: LAYOUT_TUNING.padding });
+  };
+
   const placed = new Map<string, Placement>();
   let offsetY = 0;
   for (const [slot, group] of groups.entries()) {
     if (group.length === 0) continue;
     const ids = new Set(group.map((n) => n.id));
-    const run: RunLayout = (layoutNodes: LayoutNodeInput[], layoutEdges: LayoutEdgeInput[]) => runLayout(layoutNodes, layoutEdges);
-    const inner = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
-    const key = layoutKey(group, inner, sizeOf, nestedOpts);
-    const groupPlaced = blockLayouts.get(String(slot), key) ?? (await layoutNested(group, inner, sizeOf, run, VIEW_TUNING, nestedOpts));
-    blockLayouts.set(String(slot), key, groupPlaced);
+    const groupPlaced = await blockLayout(slot, group);
     let bottom = offsetY;
     for (const n of group) {
       const p = groupPlaced.get(n.id);
       if (!p) continue;
       const topLevel = n.parentId === undefined || !ids.has(n.parentId);
       const position = topLevel ? { x: p.position.x, y: p.position.y + offsetY } : p.position;
-      placed.set(n.id, p.size ? { position, size: p.size } : { position });
+      placed.set(n.id, { ...p, position });
       if (topLevel) bottom = Math.max(bottom, position.y + (p.size ?? sizeOf(n)).height);
     }
     offsetY = bottom + VIEW_TUNING.specCodeGap;
@@ -372,7 +387,7 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
         delete open.height;
         return open;
       }
-      if (p.size) return { ...n, position: p.position, width: p.size.width, height: p.size.height };
+      if (p.size) return { ...withHeldRow(n, p.heldRow), position: p.position, width: p.size.width, height: p.size.height };
       if (!isSpec(n)) return { ...n, position: p.position };
       // a node that was open had its height from the layout, closed it takes its own height again
       const closed: Node = { ...n, position: p.position, width: sizeOf(n).width };
@@ -380,4 +395,23 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
       return closed;
     }),
   );
+}
+
+/** one block laid out by the engine, or the cached layout when its nodes, sizes and wires did not change */
+async function layoutBlock(slot: string, group: ReadonlyArray<Node>, edges: ReadonlyArray<Edge>, sizeOf: (n: Node) => { width: number; height: number }, opts: NestedOptions): Promise<Map<string, Placement>> {
+  const ids = new Set(group.map((n) => n.id));
+  const run: RunLayout = (layoutNodes: LayoutNodeInput[], layoutEdges: LayoutEdgeInput[]) => runLayout(layoutNodes, layoutEdges);
+  const inner = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  const key = layoutKey(group, inner, sizeOf, opts);
+  const hit = blockLayouts.get(slot, key);
+  if (hit) return hit;
+  const laid = group.length > 0 ? await layoutNested(group, inner, sizeOf, run, VIEW_TUNING, opts) : new Map<string, Placement>();
+  blockLayouts.set(slot, key, laid);
+  return laid;
+}
+
+/** the shown nodes of each block with every fold and intent closed: the spec block, then the code block */
+function splitHome(nodes: ReadonlyArray<Node>, isSpec: (n: Node) => boolean): [Node[], Node[]] {
+  const shown = applyNest(applyFold(nodes, new Set()), new Set()).filter((n) => n.hidden !== true);
+  return [shown.filter(isSpec), shown.filter((n) => !isSpec(n))];
 }

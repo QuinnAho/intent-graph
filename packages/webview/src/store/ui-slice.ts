@@ -58,6 +58,8 @@ interface UiState {
   readonly nested: ReadonlySet<string>;
   /** a node the canvas brings into view once, seq bumps each time */
   readonly viewFocus: { readonly id: string; readonly seq: number } | null;
+  /** lane 18: a node the page just picked (an accept), the canvas moves it clear of the panel at once if it must. seq bumps each time */
+  readonly viewPick: { readonly id: string; readonly seq: number } | null;
   /** lane 17: a fit by the page left part of the graph outside the view, the canvas says so until a move or F */
   readonly partialHint: boolean;
   /** the legend was opened once in this browser, so the "?" no longer needs its words */
@@ -89,6 +91,7 @@ interface UiState {
   openNest(id: string): void;
   closeNest(id: string): void;
   focusView(id: string): void;
+  pickInView(id: string): void;
 }
 
 // storage can be missing or throw: then the "?" keeps its words, which is safe
@@ -164,4 +167,6 @@ export const useUiStore = create<UiState>((set) => ({
   closeNest: (id) => set((s) => (s.nested.has(id) ? { nested: new Set([...s.nested].filter((k) => k !== id)) } : s)),
   viewFocus: null,
   focusView: (id) => set((s) => ({ viewFocus: { id, seq: (s.viewFocus?.seq ?? 0) + 1 } })),
+  viewPick: null,
+  pickInView: (id) => set((s) => ({ viewPick: { id, seq: (s.viewPick?.seq ?? 0) + 1 } })),
 }));

@@ -125,10 +125,40 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
         box = { x: inner.internals.positionAbsolute.x, y: inner.internals.positionAbsolute.y, width, height };
       }
       const next = viewToClearPanel(box, view, { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
-      if (next) void rf.setViewport(next, { duration: 200 });
+      if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
     }, PANEL_TUNING.settleMs);
     return () => window.clearTimeout(frame);
   }, [props.nodeId, moved, canvasWidth, canvasHeight, rf]);
+  return null;
+}
+
+// lane 18: a node the page just picked (an accept) moves clear of the panel as soon as it is measured.
+// the layout that brought it can put it out of view, and an undrawn node can be neither seen nor clicked
+function KeepPickInView(): null {
+  const rf = useReactFlow();
+  const pick = useUiStore((s) => s.viewPick);
+  const canvasWidth = useStore((s) => s.width);
+  const canvasHeight = useStore((s) => s.height);
+  const seen = useRef(pick?.seq ?? 0);
+  useEffect(() => {
+    if (!pick || pick.seq === seen.current) return undefined;
+    seen.current = pick.seq;
+    let frame = 0;
+    const go = (tries: number): void => {
+      const inner = rf.getInternalNode(pick.id);
+      const { width, height } = inner?.measured ?? {};
+      if (!inner || !width || !height) {
+        if (tries > 0) frame = window.requestAnimationFrame(() => go(tries - 1));
+        return;
+      }
+      const box = { ...inner.internals.positionAbsolute, width, height };
+      const next = viewToClearPanel(box, rf.getViewport(), { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
+      if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
+    };
+    go(PANEL_TUNING.pickFrames);
+    return () => window.cancelAnimationFrame(frame);
+    // once per pick, the canvas size is read as it is then
+  }, [pick, rf]);
   return null;
 }
 
@@ -714,6 +744,7 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         <ApplyViewShift />
         <ApplyViewFocus />
         <ApplyPickFit moved={movedRef} reserveRight={legendCover} />
+        <KeepPickInView />
       </ReactFlow>
       <PartialHint />
       {isGraphTransitioning ? <div style={TRANSITIONING_MESSAGE_STYLE}>Loading…</div> : null}

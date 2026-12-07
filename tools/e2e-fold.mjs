@@ -9,7 +9,9 @@
 // 2 when the main checkout holds a real inference report: a temp copy of this repo with that report and
 //   a canned drift report. 50 to 80 proposals, every declared node in the first view, none drawn, no
 //   wire across a box. skipped with a note when there is no report.
-// --frames writes the lane frames to .runs/frames-lane12. no model call: every report is canned or copied.
+// 3 lane 18, in the repo block: unfolding the biggest concept moves no box above or left of it, none in two
+//   directions, the code block only straight down; unfold A then B equals B then A; folding all gives home.
+// --frames writes the lane frames to .runs/frames-lane12, and the lane 18 pair to .runs/frames-lane18. no model call: every report is canned or copied.
 // prints one line per step, then PASS|FAIL e2e-fold (time) - note. exit 0 only on pass.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,8 +28,10 @@ const secs = (from = t0) => Math.round((Date.now() - from) / 100) / 10;
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const runDir = join(root, '.runs', 'e2e-fold', stamp);
 const framesDir = join(root, '.runs', 'frames-lane12');
+const frames18 = join(root, '.runs', 'frames-lane18');
 mkdirSync(runDir, { recursive: true });
 if (wantFrames) mkdirSync(framesDir, { recursive: true });
+if (wantFrames) mkdirSync(frames18, { recursive: true });
 
 // limits from the lane note
 const SHOW_LIMIT_MS = 6000;
@@ -38,6 +42,14 @@ const NO_CONCEPT = 2;
 const REPO_MIN = 50;
 const REPO_MAX = 80;
 const SAMPLES = 40;
+// lane 18: unfold of the biggest concept, median of 5. the target is printed as met or not met, the limit fails the run
+const UNFOLD_TARGET_MS = 1000;
+const UNFOLD_LIMIT_MS = 1500;
+// how close a place must come back
+const BACK_PX = 1;
+// the lane's switch, read from the tuning. off gives back the full layout and these checks are skipped
+const steadyBlock = /STEADY_TUNING = \{([\s\S]*?)\} as const/.exec(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'))?.[1] ?? '';
+const STEADY = /^\s*on: true,/m.test(steadyBlock);
 
 const fixture = join(root, 'tests', 'fixtures', 'live-workspace');
 const cli = join(root, 'packages', 'skill', 'src', 'live', 'cli.ts');
@@ -181,6 +193,84 @@ async function graphShape(url) {
   for (const e of graph.edges) ends[e.id] = [e.src, e.dst];
   return { graph, parents, ends };
 }
+// lane 18: every drawn node's place and size in flow space, independent of the view
+function readPlaces() {
+  const out = {};
+  for (const el of document.querySelectorAll('.react-flow__node')) {
+    const m = /translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(el.style.transform);
+    out[el.getAttribute('data-id')] = { x: m ? Number(m[1]) : NaN, y: m ? Number(m[2]) : NaN, w: el.offsetWidth, h: el.offsetHeight };
+  }
+  return out;
+}
+// the layout is settled once no node moved or changed size for a few frames
+const settled = (p) => p.evaluate(() => new Promise((done) => {
+  let last = '';
+  let same = 0;
+  const tick = () => {
+    const now = [...document.querySelectorAll('.react-flow__node')].map((e) => `${e.style.transform}|${e.offsetWidth}|${e.offsetHeight}`).join(';');
+    same = now === last ? same + 1 : 0;
+    last = now;
+    if (same >= 3) done();
+    else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}));
+// F alternates between all and the readable start (lane 17), F once more when the line says part of the graph
+const fitAll = async (p) => {
+  await p.keyboard.press('f');
+  await settled(p);
+  if (await p.locator('[data-partial-hint]').count()) {
+    await p.keyboard.press('f');
+    await settled(p);
+  }
+};
+const onlySpec = (pl) => Object.fromEntries(Object.entries(pl).filter(([id]) => !id.startsWith('code_')));
+function placesDiff(a, b) {
+  let worst = 0;
+  let what = '';
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const p = a[id];
+    const q = b[id];
+    if (!p || !q) return { worst: Infinity, what: `${id} drawn only ${p ? 'before' : 'after'}` };
+    const d = Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y), Math.abs(p.w - q.w), Math.abs(p.h - q.h));
+    if (d > worst) { worst = d; what = `${id} ${JSON.stringify(p)} -> ${JSON.stringify(q)}`; }
+  }
+  return { worst, what };
+}
+// which other top-level boxes moved and how far, and what lane 18 forbids: a move up or left, a move in two
+// directions, a move of a box that lies above or left of the toggled one
+function movesOf(before, after, tops, toggled) {
+  const t = before[toggled];
+  let moved = 0;
+  let most = 0;
+  const bad = [];
+  for (const id of tops) {
+    if (id === toggled) continue;
+    const p = before[id];
+    const q = after[id];
+    if (!p || !q) { bad.push(`${id} not drawn`); continue; }
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    if (Math.abs(dx) <= BACK_PX && Math.abs(dy) <= BACK_PX) continue;
+    moved += 1;
+    most = Math.max(most, Math.abs(dx), Math.abs(dy));
+    if (dx < -BACK_PX || dy < -BACK_PX) bad.push(`${id} moved up or left by ${dx}, ${dy}`);
+    if (Math.abs(dx) > BACK_PX && Math.abs(dy) > BACK_PX) bad.push(`${id} moved in two directions, ${dx}, ${dy}`);
+    if (t && (p.y + p.h <= t.y || p.x + p.w <= t.x)) bad.push(`${id} lies above or left of ${toggled} and moved ${dx}, ${dy}`);
+  }
+  return { moved, most: Math.round(most), bad, others: tops.filter((id) => id !== toggled).length };
+}
+// the code block keeps its inside: every code node drawn in both reads moved by the same straight drop
+function codeShift(before, after) {
+  const drops = [];
+  let sideways = 0;
+  for (const id of Object.keys(before)) {
+    if (!id.startsWith('code_') || !after[id]) continue;
+    drops.push(after[id].y - before[id].y);
+    sideways = Math.max(sideways, Math.abs(after[id].x - before[id].x));
+  }
+  return { n: drops.length, min: drops.length ? Math.min(...drops) : 0, max: drops.length ? Math.max(...drops) : 0, sideways };
+}
 const frame = async (p, name, opts = {}) => {
   await p.screenshot({ path: join(runDir, `${name}.jpg`), type: 'jpeg', quality: 85, ...opts });
   if (wantFrames) await p.screenshot({ path: join(framesDir, `${name}.jpg`), type: 'jpeg', quality: 85, ...opts });
@@ -200,6 +290,38 @@ const headerAt = (p, id) => p.evaluate((nid) => {
   const r = el.getBoundingClientRect();
   return { x: r.left, y: r.top };
 }, id);
+// lane 18: two clicks on one unmoved mouse position unfold and fold a row, and the row moves ANCHOR_PX or less
+// each time. a concept's proposals stand below its row. waits on the row's open state and a settled layout.
+const rowBox = (p, key) => p.evaluate((k) => {
+  const r = document.querySelector(`[data-fold-row="${k}"]`)?.getBoundingClientRect();
+  return r ? { x: r.left, y: r.top, w: r.width, h: r.height, open: document.querySelector(`[data-fold-row="${k}"]`).getAttribute('data-fold-open') } : null;
+}, key);
+async function rowStays(p, key, what, kids = []) {
+  const r0 = await rowBox(p, key);
+  if (!r0 || r0.open !== 'false') await fail(`${what}: row ${key} is ${JSON.stringify(r0)}, want a folded row`);
+  const at = { x: Math.round(r0.x + r0.w / 2), y: Math.round(r0.y + r0.h / 2) };
+  const clickAndWait = async (open) => {
+    await p.mouse.click(at.x, at.y);
+    await p.waitForFunction(([k, o]) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === o, [key, open], { timeout: STOP_LIMIT_MS }).catch(() => {});
+    await settled(p);
+    return rowBox(p, key);
+  };
+  const r1 = await clickAndWait('true');
+  if (r1?.open !== 'true') await fail(`${what}: a click at ${at.x},${at.y} did not unfold ${key}`);
+  // the canvas draws only what is in view, so read the drawn ones. none drawn with the row in view is a fail too
+  const tops = await p.evaluate((ids) => ids.map((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.getBoundingClientRect().top).filter((v) => v !== undefined), kids);
+  if (kids.length && !tops.length) await fail(`${what}: unfolding ${key} drew none of its ${kids.length} proposals`);
+  if (kids.length && Math.min(...tops) < r1.y + r1.h) await fail(`${what}: a proposal of ${key} starts at ${Math.round(Math.min(...tops))}, above the row's foot ${Math.round(r1.y + r1.h)}`);
+  const below = kids.length ? Math.round(Math.min(...tops) - (r1.y + r1.h)) : null;
+  const unfoldMove = Math.round(Math.hypot(r1.x - r0.x, r1.y - r0.y));
+  const r2 = await clickAndWait('false');
+  if (r2?.open !== 'false') await fail(`${what}: a second click on the same spot ${at.x},${at.y} did not fold ${key}, the row is at ${Math.round(r1.x)},${Math.round(r1.y)}`);
+  const foldMove = Math.round(Math.hypot(r2.x - r1.x, r2.y - r1.y));
+  // a row that grows past the window's edge makes a scripted click scroll the pane, so its width counts too
+  const grew = Math.round(Math.abs(r1.w - r0.w));
+  if (unfoldMove > ANCHOR_PX || foldMove > ANCHOR_PX || grew > ANCHOR_PX) await fail(`${what}: the row of ${key} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, its width changed ${grew} px, limit ${ANCHOR_PX}: ${JSON.stringify({ r0, r1, r2 })}`);
+  return `row ${key} at ${Math.round(r0.x)},${Math.round(r0.y)} moved ${unfoldMove} px on unfold and ${foldMove} px on fold, width ${Math.round(r0.w)} changed ${grew} px, two clicks at ${at.x},${at.y}${below === null ? '' : `, proposals from ${below} px below it`}`;
+}
 
 try {
   if (!args.includes('--no-build')) {
@@ -281,6 +403,12 @@ try {
   if ((await page.evaluate(readFold)).drawnInferred !== 0) await fail('a second click did not fold');
   if (Math.hypot(h2.x - h0.x, h2.y - h0.y) > ANCHOR_PX) await fail(`the header moved ${Math.round(Math.hypot(h2.x - h0.x, h2.y - h0.y))} px on fold`);
   console.log(`ok click (${secs()}s) - unfold drew proposals below the declared ones, row "fold ${IN_CONCEPT} inferred", header moved ${Math.round(moved)} px, a second click folded`);
+  if (STEADY) {
+    const inConcept = all.filter((p) => p.belongs_under).map((p) => `inferred:${p.id}`);
+    const cs = await rowStays(page, CONCEPT, 'fixture', inConcept);
+    const bs = await rowStays(page, ROOT_BOX, 'fixture');
+    console.log(`ok row stays (${secs()}s) - ${cs}. ${bs}`);
+  }
 
   // keys: Enter and Space on the focused row, and Tab reaches every row with the focus ring
   await page.locator(`[data-fold-row="${CONCEPT}"]`).focus();
@@ -592,12 +720,74 @@ try {
       }
     }
     console.log(`unfold ${biggest.key} (${biggest.count}) ms from click to open, 5 runs: ${unfoldRuns.join(', ')}`);
+    const unfoldMedian = [...unfoldRuns].sort((a, b) => a - b)[2];
     await rp.waitForFunction(() => document.querySelectorAll('[data-inferred]').length > 0, null, { timeout: SHOW_LIMIT_MS }).catch(() => {});
     await rp.waitForTimeout(600);
     const rcOpen = await rp.evaluate(readCrossing, { parents: shape.parents, ends: shape.ends, samples: SAMPLES });
     if (wantFrames) await rp.screenshot({ path: join(framesDir, 'repo-one-concept-unfolded.jpg'), type: 'jpeg', quality: 85 });
     await rp.locator(`[data-fold-row="${biggest.key}"]`).click();
     await rp.waitForTimeout(500);
+
+    // lane 18: unfold the biggest concept and see who moved, then the order of two unfolds, then home again
+    let steadyNote = 'steady boxes off, lane 18 checks skipped';
+    if (STEADY) {
+      const tops = shape.graph.nodes.filter((n) => !n.kind.startsWith('code_') && !n.inferred && !shape.parents[n.id]).map((n) => n.id);
+      if (rf.rows.some((r) => r.key === ROOT_BOX)) tops.push(ROOT_BOX);
+      const second = rf.rows.filter((r) => r.key !== ROOT_BOX && r.key !== biggest.key).sort((a, b) => b.count - a.count)[0];
+      const toggleRow = async (key, open) => {
+        await fitAll(rp);
+        await rp.locator(`[data-fold-row="${key}"]`).click();
+        await rp.waitForFunction(([k, o]) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === o, [key, String(open)], { timeout: STOP_LIMIT_MS });
+        await settled(rp);
+      };
+      const readNow = async () => { await fitAll(rp); return rp.evaluate(readPlaces); };
+      // F fits the spec block only, so the code block is not drawn. zoom out about the top left to draw it too
+      const readWide = async () => {
+        await fitAll(rp);
+        const c = await rp.evaluate(() => { const r = document.querySelector('.react-flow').getBoundingClientRect(); return { x: r.left + 4, y: r.top + 4 }; });
+        await rp.mouse.move(c.x, c.y);
+        for (let i = 0; i < 6; i++) await rp.mouse.wheel(0, 1500);
+        await settled(rp);
+        return rp.evaluate(readPlaces);
+      };
+      const home = await readWide();
+      const homeSize = home[biggest.key];
+      await toggleRow(biggest.key, true);
+      const one = await readWide();
+      const m = movesOf(home, one, tops, biggest.key);
+      const cs = codeShift(home, one);
+      const openSize = one[biggest.key];
+      console.log(`lane 18 unfold ${biggest.key}: ${m.moved} of ${m.others} other top-level boxes moved, at most ${m.most} px. the concept ${homeSize.w} by ${homeSize.h} to ${openSize.w} by ${openSize.h}. code block: ${cs.n} drawn nodes dropped ${Math.round(cs.min)} to ${Math.round(cs.max)} px, sideways ${Math.round(cs.sideways)}`);
+      if (m.bad.length) await fail(`lane 18 unfold of ${biggest.key}: ${m.bad.slice(0, 3).join(' | ')}`);
+      if (cs.n === 0 || cs.max - cs.min > BACK_PX || cs.sideways > BACK_PX || cs.min < -BACK_PX) await fail(`lane 18: the code block did not move as one straight drop: ${JSON.stringify(cs)}`);
+      await toggleRow(second.key, true);
+      const ab = onlySpec(await readNow());
+      await toggleRow(biggest.key, false);
+      await toggleRow(second.key, false);
+      const back1 = placesDiff(onlySpec(home), onlySpec(await readNow()));
+      if (back1.worst > BACK_PX) await fail(`lane 18: folding both left a node ${back1.worst} px off home: ${back1.what}`);
+      await toggleRow(second.key, true);
+      await toggleRow(biggest.key, true);
+      const ba = onlySpec(await readNow());
+      const order = placesDiff(ab, ba);
+      if (order.worst > BACK_PX) await fail(`lane 18: ${biggest.key} then ${second.key} differs from the other order by ${order.worst} px: ${order.what}`);
+      await toggleRow(biggest.key, false);
+      await toggleRow(second.key, false);
+      const homeNow = await readWide();
+      const back2 = placesDiff(onlySpec(home), onlySpec(homeNow));
+      const codeBack = codeShift(home, homeNow);
+      if (back2.worst > BACK_PX || codeBack.n === 0 || Math.max(Math.abs(codeBack.min), Math.abs(codeBack.max), codeBack.sideways) > BACK_PX) await fail(`lane 18: folding all left a node off home, spec ${back2.worst} px (${back2.what}), code ${JSON.stringify(codeBack)}`);
+      // the row stays where it was clicked, for the biggest concept and the root box, from the fitted view
+      await fitAll(rp);
+      const bigKids = shape.graph.nodes.filter((n) => n.inferred && shape.parents[n.id] === biggest.key).map((n) => n.id);
+      const rowNotes = [await rowStays(rp, biggest.key, 'repo', bigKids)];
+      if (rf.rows.some((r) => r.key === ROOT_BOX)) rowNotes.push(await rowStays(rp, ROOT_BOX, 'repo'));
+      console.log(`ok repo row stays (${secs()}s) - ${rowNotes.join('. ')}`);
+      steadyNote = `lane 18 unfold of ${biggest.key} moved ${m.moved} of ${m.others} others, at most ${m.most} px, ${biggest.key} then ${second.key} equals the other order within ${order.worst} px, home back within ${Math.max(back1.worst, back2.worst)} px, unfold median ${unfoldMedian} ms, target ${UNFOLD_TARGET_MS} ${unfoldMedian <= UNFOLD_TARGET_MS ? 'met' : 'not met'}`;
+      console.log(`ok steady (${secs()}s) - ${steadyNote}`);
+      // the time limit last, so a slow machine still shows every check above
+      if (unfoldMedian > UNFOLD_LIMIT_MS) await fail(`lane 18: unfold of ${biggest.key} median ${unfoldMedian} ms of ${unfoldRuns.join(', ')}, limit ${UNFOLD_LIMIT_MS}`);
+    }
     // the problems list open, when there is one
     if (wantFrames && (await rp.locator('[data-bar-count="problems"][aria-disabled="false"]').count())) {
       await rp.locator('[data-bar-count="problems"]').click();
@@ -606,6 +796,25 @@ try {
       await rp.keyboard.press('Escape');
     }
     await rp.close();
+    // lane 18 frames: the same view and zoom before and after unfolding the biggest concept
+    if (wantFrames && STEADY) {
+      const pp = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+      watch(pp, 'repo-pair');
+      await pp.goto(rsrv.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await pp.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
+      await pp.waitForTimeout(800);
+      await fitAll(pp);
+      await pp.screenshot({ path: join(frames18, 'repo-before-unfold.jpg'), type: 'jpeg', quality: 88 });
+      const view0 = await viewOf(pp);
+      await pp.locator(`[data-fold-row="${biggest.key}"]`).click();
+      await pp.waitForFunction((k) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === 'true', biggest.key, { timeout: STOP_LIMIT_MS });
+      await settled(pp);
+      await pp.screenshot({ path: join(frames18, 'repo-after-unfold.jpg'), type: 'jpeg', quality: 88 });
+      console.log(`lane 18 frames: view ${view0} before, ${await viewOf(pp)} after`);
+      await fitAll(pp);
+      await pp.screenshot({ path: join(frames18, 'repo-after-unfold-fit-all.jpg'), type: 'jpeg', quality: 88 });
+      await pp.close();
+    }
     const r480 = await browser.newPage({ viewport: { width: 480, height: 900 } });
     watch(r480, 'repo480');
     await r480.goto(rsrv.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -622,7 +831,7 @@ try {
     if (wantFrames) await r480.screenshot({ path: join(framesDir, 'repo-480.jpg'), type: 'jpeg', quality: 85 });
     await r480.close();
     if (!(await stopServer(rsrv))) await fail('repo server did not stop');
-    repoNote = `repo ${proposals} proposals folded into ${rf.rows.length} rows, ${specIds.length} declared nodes in view, ${rc.cross} crossing samples on ${rc.wires} wires (${biggest.key} unfolded: ${rcOpen.cross}), fits at 480`;
+    repoNote = `repo ${proposals} proposals folded into ${rf.rows.length} rows, ${specIds.length} declared nodes in view, ${rc.cross} crossing samples on ${rc.wires} wires (${biggest.key} unfolded: ${rcOpen.cross}), fits at 480, ${steadyNote}`;
     console.log(`ok repo (${secs()}s) - ${repoNote}`);
   } else console.log(`ok repo (${secs()}s) - ${repoNote}`);
 

@@ -39,6 +39,19 @@ export const NEST_TUNING = {
   revealMs: 200,
 } as const;
 
+// steady boxes (lane 18): opening a fold or an intent moves only what it must
+export const STEADY_TUNING = {
+  // off gives back the full layout on every toggle, as before lane 18
+  on: true,
+  // the least room between a box and one it pushed, px. a pair that sat closer at home keeps its home gap
+  gapPx: 64,
+  // unfolded proposals stand in one column up to this many, then in two columns of even length
+  columnRows: 8,
+  // room between the two columns, and between two proposals in a column, px
+  columnGapPx: 64,
+  rowGapPx: 32,
+} as const;
+
 // fitting the graph to the canvas, the first time, on F and when the canvas changes size
 export const FIT_TUNING = {
   padding: 0.2,
@@ -180,6 +193,10 @@ export const PANEL_TUNING = {
   minZoom: 0.1,
   // wait for the layout to settle after a selection before moving the view, ms
   settleMs: 250,
+  // how long the view glides when it moves a node clear of the panel, ms
+  panMs: 200,
+  // lane 18: frames a node the page just picked may take to be measured before the view gives up on it
+  pickFrames: 10,
   // a new selection waits this long before the panel opens, so a double-click lands on the node twice, ms
   doubleClickMs: 250,
   // lane 17: under this window width the panel is a sheet at the foot, at most this share of the canvas height
