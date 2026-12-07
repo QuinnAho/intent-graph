@@ -2,7 +2,7 @@
 lane: steady-boxes
 branch: steady-boxes
 worktree: .wt/steady-boxes
-status: in work since 2026-12-06
+status: on day-2 since 2026-12-06 (3f1089e). a polish round is in work on the same branch
 go: owner, 2026-11-28 (polish and UX passes)
 ---
 # Lane 18: opening one thing moves only what it must
@@ -117,4 +117,40 @@ Looked at before the start, the builder adds what it finds:
 
 ## Results
 
+- Round 3 (`b9f142f`): the one failing check, measured and fixed. See the builder notes.
+- Gate at `b9f142f`, 2026-12-06: `PASS all`, 707 tests. `e2e-fold` 10 of 10, `e2e-nested` 5 of 5, `e2e-readable` 5 of 5, seven other scripts once each. 28 of 28 runs, CPU 6 to 88 percent and mostly under 40.
+- Speed at the gate: unfold of the largest concept median 798 ms (target 1000, met). Opening an intent median 883 ms (target 800, not met). The verifier took the unfold at 829 ms median and 891 worst, at 5 to 48 percent.
+- Merged into `day-2` as `3f1089e`. One conflict: two lanes had each added a line at the same place in `GraphCanvas.tsx`, both kept. Gate on the merged head: 724 tests, 18 of 18 runs.
+
 ## Orchestrator's check
+
+Frames of the fixed head, the builder's and the verifier's, looked at by the orchestrator. Works: on the unfold of the largest concept the 10 other boxes are where they were, the clicked row keeps its place and the proposals stand under it. Not yet: the unfolded concept is tall and half of it is air, and two columns do not fit a narrow window. Both go to the polish round below.
+
+A fresh verifier ran 26 held-back checks against the running page: 15 pass, 4 fail, 1 not proven, 4 measured, and "works" on both sets of frames.
+
+- Pass: home is unchanged (0 px against `day-2`). 0 of 10 boxes move on the largest unfold. The order of opening does not matter (0 px). Home is back after 10 rounds of open and close (0 px). Live updates with things open. The code block drops as one (1574 px, 0 sideways). No wire runs through a box and no end hangs loose over 4520 ends. The row moves 0 px each way on four concepts. With the switch off the old layout is back at 0 px. F twice.
+- Fail, scope: four files outside this note's list (`App.tsx`, `GraphCanvas.tsx`, `FoldRow.tsx`, `ui-slice.ts`). Named by the builders and accepted: the list kept this lane out of another lane's files, and that lane was merged before round 3.
+- Fail, the gap: unfolding a concept in the middle of a row (11 proposals, two columns) pushes its neighbour 484 px right, and that one ends 20 px above the box under it. The promise was 64. Nothing overlaps.
+- Fail, keys (a check added for this round, not a promise of the lane): after Enter on a fold row the next Tab goes to another concept, not to the row's first proposal. The focus stays on the row.
+- Fail, accepts (added too): after an accept the view pans so the new intent is clear of the panel, and the row moved 423 px on the first of five accepts. The pan is older than this lane. See call 16 on the [[Board]].
+- Not proven: dragging an intent into another concept while a third is unfolded. The verifier did not take the open-intent time.
+- Measured: the largest concept unfolded is 982 by 2158, 16 proposals in two columns of 8. A card draws 94 to 112 px tall and the gap to the next card is 99 to 119 px, against a `rowGapPx` of 32. Cards are 35 percent of the concept's height and gaps 36 percent. At 700 px wide and zoom 0.7, 4 of 16 proposals are whole, 4 are cut by the right edge, 8 are not drawn, and nothing says a second column exists. At 480 px none is whole.
+
+## Polish round (2026-12-06, evening)
+
+The owner's ask of 2026-12-06, paraphrased: continue, and keep thinking about the best UX. This round takes the verifier's numbers and makes the unfolded state tight and readable in a narrow panel. Branch `steady-boxes`, moved up to `day-2` first, so it has the agents lane too.
+
+1. **Tight rows.** Find by measuring why a proposal row takes about 210 px when its card draws at 94 and `rowGapPx` is 32. Then make the gap between two drawn cards in a column `rowGapPx`, within 4 px, for cards of every height. The "N code" chip above a card stays clear of the card over it.
+2. **One column.** `columnRows` goes up so that every concept of this repo unfolds in one column. The old 8 stays one edit away, with the numbers of step 3 in a comment beside it. Why: the editor panel is the main place this page lives, two columns are cut at 700 px, they push a neighbour 484 px sideways, and an accept can move a card from one column to the other.
+3. **Both in frames, for the owner's pick.** The largest concept unfolded with tight rows, in one column and in two, at 1440 by 900 and at 700 by 900, zoom 0.7, the same view. Four frames under `.runs/frames-lane18/polish/`. Print for each: the concept's size, how many of the 10 other boxes moved and how far, how far the code block dropped, and how many proposals are whole in the window.
+4. **The gap after a push.** A pushed box keeps `gapPx` to every box it ends beside or above, also one it only met because of the push. A unit test with the measured case.
+5. **Tab after the row.** With a row open, the next Tab stop is its first proposal. If that needs the nodes in another order, or more than about 20 lines, stop on this step and say what it would take.
+6. **Scripts.** `e2e-fold` prints the gap between cards on the repo copy and fails when it is more than 4 px off `rowGapPx`. No older assertion is loosened.
+
+Home, the first view and the folded state do not change in this round: the checks that prove it stay as they are.
+
+Not in this round: what is selected after an accept, where the panel lives, the speed of drawing.
+
+### Builder notes, polish round
+
+### Results, polish round

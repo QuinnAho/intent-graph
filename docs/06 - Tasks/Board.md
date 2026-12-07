@@ -13,38 +13,25 @@ The owner on 2026-11-27, paraphrased: editing on the graph has to be easy and in
 
 | Lane | What | Status |
 |---|---|---|
-| 18 steady boxes | Opening a fold or an intent moves only what it must. Every other box stays where it was, and what overlaps is pushed apart | **parked for the owner** on 2026-12-06 after two failed gates. Built on branch `steady-boxes` at `f6e9bd2`, pushed, in `.wt/steady-boxes`. What works: the unfold of the largest concept moves 0 of 10 other boxes (was 7), and since the fix round the fold row stays where it was clicked. What fails: `e2e-readable`, 2 of 2. See the handoff below and [[steady-boxes]] (held-back checks in `.runs/night-2/held-out/steady-boxes.md`). Not verified |
-| 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after 14 and 18. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
+| 18 steady boxes, polish round | The unfolded state made tight and fit for a narrow panel: rows a card's gap apart, one column, 64 px after a push, Tab from the row to its first proposal | **in work** since 2026-12-06 evening on branch `steady-boxes`. The lane itself is on `day-2` since `3f1089e`. Scope and the verifier's numbers: [[steady-boxes]], "Polish round". The owner picks one or two columns from its frames |
+| 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after the polish round. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Handoff (2026-12-06, about 7:15 AM)
+### Handoff (2026-12-06, about 10 PM)
 
-Done today, see the [[Devlog]]:
-
-- The second half of lane 14 (who is at work, on the page) is on `day-2` since `6650d2b`, gated and verified. `day-2` is pushed at its newest commit. `main` is still `011f074` and does not have it.
-- `e2e-fold` and `e2e-nested` run their block on this repo in the main checkout too (`2721464`).
-- Lane 15 has a draft note, [[thinking]].
-
-Parked, waits for the owner's word: lane 18.
-
-- First gate: `e2e-fold` failed 3 of 9 runs with "the header moved 516 px on fold", only on a fast machine. Measured cause: the unfolded concept was so tall that the fold row sat 4037 px down in a 900 px window, the script's click scrolled the pane by 514 px, and the page put it back 10 ms later.
-- Fix round (`e333467` to `f6e9bd2`): the fold row keeps its place and the proposals stand below it. 0 of 11 header fails, 706 tests.
-- Second gate: `e2e-readable` fails 2 of 2 at `f6e9bd2` with "the accepted intent intent-readable-proposal-4-for-the-calculator is not selected". It passes at `8265d10`, so the held row brought it. Cause not found yet.
-- Recommended: a third round by a fresh builder on that one failure, then the gate on a quiet machine (`e2e-fold` 10 times, `e2e-nested` and `e2e-readable` 5 times each), then a verifier with the held-back checks plus two more: the fold row moves 40 px or less, and the switch `STEADY_TUNING.on` set to false gives the old layout back.
-
-Nothing is running. No lane is in work.
+- Lane 18 is on `day-2` at `3f1089e`, gated on the merged head and pushed. The third round, the gate and the verifier are in the [[Devlog]]. `main` is still `011f074` and has neither lane 18 nor the second half of lane 14.
+- In work: the polish round of lane 18. Nothing else runs.
 
 Next, in order:
 
-1. Lane 18's third round, on the owner's word.
-2. Lane 15 once 18 is in: parts A to C and E. Part D on the owner's yes.
-3. `main` to `day-2` on a word that names it. Run `e2e-extension` first, it was not run today.
+1. Gate the polish round, look at its frames, merge it into `day-2`. The owner picks one or two columns.
+2. Lane 15: parts A to C and E. Part D on the owner's yes.
+3. `main` to `day-2` on a word that names it. Run `e2e-extension` first, it was not run on 2026-12-06.
 
 Also open:
 
-- Speed: a toggle's layout fell from about 200 ms to about 15 ms, but click to settled is still about 0.9 to 1.1 s on a quiet machine, because every node is drawn again. A lane that draws only what changed would be the next polish. It needs a go. The scripts print the lane's two targets (1000 and 800 ms) as met or not met and fail at 1500 ms.
-- Timings on 2026-12-06 were taken while programs outside the project used the CPU. Take them again on a quiet machine before reading much into them.
+- Speed: click to settled is about 0.8 s for an unfold and 0.9 s for an open intent, because every node is drawn again (the layout is about 15 ms). A lane that draws only what changed would be the next polish. It needs a go.
 - Extension leftovers with no lane yet: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
-- The run log of the day is `.runs/day-4/log.jsonl`. Frames of lane 14: `.runs/day-4/frames-lane14/`. Frames of lane 18: `.wt/steady-boxes/.runs/frames-lane18/`, taken before the last fix commit.
+- The run log of the day is `.runs/day-4/log.jsonl`, the gates are in `.runs/day-4/gate-b9f142f/` and `gate-3f1089e/`. The verifier's table and frames of lane 18: `.wt/steady-boxes/.runs/verify-lane18/`. The builder's frames: `.wt/steady-boxes/.runs/frames-lane18/`.
 
 Open for the owner: `main` (it waits for a word that names it), pruning the merged worktrees (`agents`, `glance`, `e2e-flake`, `inferred-graph`, `editor-panel`, `fold`, `nested-code`, `steady-checks`, `model-port`, `readable`, and now `agents-view`), and the calls below. Call 3 unblocks the most. Before `.wt/model-port` is pruned: it holds two spec files changed on 2026-11-29 and never committed (two intents moved to another concept). Nobody but the owner should keep or drop them.
 
@@ -65,6 +52,9 @@ Calls 1 and 2 are settled by lanes 12 and 13: the proposals fold into one row pe
 13. **Three layers and one text box.** The owner's thought of 2026-11-29: intent, how the code works, the code, and one text box as the way in. Research: [[2026-11-29 Layers and Prompt Box - Others]]. Recommended: the box writes a proposed intent you confirm, a Run sends it through the harness, and the middle layer is built per intent (not one map of the whole repo), proposed and then checked. Needs call 3 first. Thought, not a go.
 14. **Intents go stale against each other.** The owner's thought of 2026-11-29: projects change all the time, so intents grow stale when they contradict each other or a newer direction, and catching that is part of why this tool exists. Today only a drift verdict can be stale (its code changed after the report). Kinds seen on this repo already: contradicted (call 6), superseded by a decision (the intents ADR 0029 parked), a promise the code never kept (call 5). Ideas, in order: suspect links without a model (a change upstream marks what is wired to it "to review" until a person confirms, the way requirements tools such as DOORS do it), retire with `supersedes` instead of delete so an intent's history stays on the graph, then a contradiction check between neighbouring intents through the model port, proposed and settled by a person. Needs research, an approaches note and a new ADR for the spec format. Thought, not a go.
 15. **Workflow preferences a person can set.** The owner's thought of 2026-11-29: a few high-level settings for how the workflow runs, a preferences kind of thing. The numbers exist today, but only as tuning data in code (`DRIFT_TUNING`, `INFER_TUNING`, `FIT_TUNING` and the rest). Candidates: the model provider and model, spending caps, when the drift check runs, how strict a verdict must be to mark drift, whether agents may propose spec changes, edit on or off by default. Open: where they live (a file in the repo beside `/spec`, per user, or both, the way VS Code has workspace and user settings), and the hard rule that JSON is for export only, so a settings file would be YAML or markdown with frontmatter. Needs research and an approaches note. Thought, not a go.
+16. **After an accept, what is selected?** Today the new intent is selected, its form opens and the view goes to it. The next proposal is left behind and needs a scroll and a click (the lane 18 verifier saw the fold row move 423 px on the first of five accepts). Recommended: select the next proposal of the same concept and leave the view alone, the way a triage list works. The toast with Undo stays, and Add intent keeps selecting what it made.
+17. **A details panel that is always there?** Blueprint's Details panel is docked: a click selects, the panel shows it, the graph never moves. Here the panel floats over the canvas and the view pans to clear it. Recommended: dock it at the right in a wide window, keep the sheet at the foot for a narrow one. It would settle call 10 too.
+18. **"pending" on every node.** While nothing is linked to a check, all 22 nodes of this repo carry the same mark, and the bar already says "no checks linked yet". Recommended: a node shows a mark only when it says something (verified, failing, drift), until call 3 gives the marks a meaning.
 
 ## Next, not started (each needs a go)
 

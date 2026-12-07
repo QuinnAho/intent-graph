@@ -41,8 +41,12 @@ Faults and limits that are known and still open. Moved out of the [[Board]] on 2
 - ELK layout runs on the main thread today (see [[Code Map]]).
 - An inferred node shows no key hint until it is selected.
 - The group names in the bar ("Spec", "Checks", "Drift") show only in a wide window.
-- Unfolding one concept lays out the whole graph again, so the other concepts move and part of the graph leaves the view. The unfolded concept's header stays put. F fits again. Lane 18 is the fix.
-- Unfolding the largest concept of this repo (16 proposals) takes 1.0 to 1.2 s: about 0.5 s of layout, the rest is drawing. A layout cache was tried and did not help.
+- Unfolding the largest concept of this repo (16 proposals) takes about 0.8 s and opening an intent about 0.9 s, click to settled, at the lane 18 gate on 2026-12-06. The layout is about 15 ms of that, the rest is drawing every node again.
+- Unfolded proposals stand far apart: a card draws 94 to 112 px tall and the gap to the next one is 99 to 119 px, against 32 in the tuning data. Measured by the lane 18 verifier. The polish round of lane 18 is the fix.
+- A concept with more than 8 proposals unfolds in two columns and grows 484 px wider. A neighbour is pushed right and can end 20 px above the box under it (the lane promised 64). At 700 px wide and zoom 0.7, 4 of 16 proposals are whole, 4 are cut by the edge and 8 are not drawn. Polish round.
+- With a fold row open, Tab goes on to another concept, not to the first proposal of the row. Polish round.
+- After an accept the new intent is selected and the view pans to clear the panel, by up to 423 px, so the next proposal is left behind. Call 16 on the [[Board]].
+- Dragging an intent into another concept while a third concept is unfolded was not checked by the lane 18 verifier.
 - The first view starts readable at zoom 0.7 and shows part of this repo's graph. The code files lie outside it at every width, and F shows all at a zoom too small to read in a narrow panel. Levels of detail (ADR 0031, step 7) or a layout that stacks would help.
 - The minimap is off by a switch (`OVERVIEW_TUNING`). On this repo it showed a near empty box, because the code block is about 9 times wider than the spec block. It can come back once the code block has its own layout.
 - The code block lies below the spec block and outside the first view, on the example too. A row of an open intent leads there, nothing else on the first view says it exists. Seen by the walk and by the lane 13 verifier.
@@ -61,7 +65,7 @@ Faults and limits that are known and still open. Moved out of the [[Board]] on 2
 
 - On the calculator example the wires script draws 0 of 8 wires, because all of them run between the spec block and the code block. Its crossing check proves nothing there.
 - The third block of `e2e-wires` (40 proposals in one concept) has no wire coming into that concept, so its "0 crossings" proves little. The repo block with the real report is the real proof.
-- `e2e-fold`'s repo block opens the legend with the "?" before its F, to keep the geometry it had when the legend opened by itself. Without it, an unfold pushes part of the graph out of view, which is lane 18's work.
+- `e2e-fold`'s repo block opens the legend with the "?" before its F, to keep the geometry it had when the legend opened by itself. Whether that step can go now that lane 18 is merged was not checked.
 - `packages/skill/tests/live-activity.test.ts` times out at 5 s in the full suite on a busy machine. On 2026-11-29, with the CPU at 100 percent from programs outside the project, it failed 4 of 6 full runs. Its slowest case took 6.8 to 7.3 s. The reader tests now have a 30 s budget (`8875c7a`), and that case passed at 6.3 s since.
 - `e2e-nested` times "click to settled" on a copy of this repo against 1500 ms. On a pegged CPU on 2026-11-29 it measured 1236 to 1474 ms. Quiet it was about 830 before lane 17, and 1149 on 2026-12-06 (899 to 1628 over 5). The bound fails now and then on a busy machine.
 - A run that dies with "out of memory" or "no space left on device" is the dev machine, not the code. Both happened on the evening of 2026-11-27 while other programs were open.

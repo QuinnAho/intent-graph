@@ -476,3 +476,21 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 - A speed target written into a lane note before anything was measured became an assertion that failed on the first busy machine. A target is printed as met or not met. Only a limit that was measured on the real machine fails a run.
 - A script's click on an element outside the window scrolls the pane to reach it, and React Flow puts the scroll back a few ms later. A position read in between is off by the scroll. It also showed a real fault: the thing a person clicks should not leave the window.
 - The CPU load read once at the start of a run says little. An editor outside the project was busy on and off all morning. For a timing, run the two builds in turn on the same machine, or wait for a quiet one.
+
+### 2026-12-06, about 10 PM  Lane 18 on day-2 after a third round
+
+**What happened.** The owner said continue. A fresh builder took the one failing check of lane 18 and measured it first. The store had the fourth accepted intent selected all along: the click's keep-in-view pan landed about 700 ms late, after Enter, and the accept's layout then put the new intent above the window, where React Flow draws nothing. Now a node the page picks after an accept moves clear of the panel as soon as it is measured (`b9f142f`). The gate was green, a fresh verifier ran 26 held-back checks, and the lane merged into `day-2` as `3f1089e` with one conflict of two added lines.
+
+**Why it matters.** Opening a fold or an intent no longer throws the graph around. On this repo's largest unfold 0 of 10 other boxes move (was 7, by up to 1619 px), the clicked row stays under the mouse, and closing everything gives the first view back to the pixel. The verifier's numbers also say what is not good yet: unfolded cards stand a card's height apart, and two columns do not fit an editor panel. A polish round takes those.
+
+**Evidence.** Lane head `b9f142f`: `PASS all (83.7s) - 4 steps, 707 tests`, `e2e-fold` 10 of 10, `e2e-nested` 5 of 5, `e2e-readable` 5 of 5, seven other scripts once, 28 of 28 runs, CPU mostly under 40 percent. Merged head `3f1089e`: `PASS all (78.9s) - 4 steps, 724 tests`, 18 of 18 runs with `e2e-agents-view` among them. Verifier: 15 pass, 4 fail, 1 not proven, 4 measured. The fails and the numbers are in [[steady-boxes]], "Orchestrator's check". Speed: unfold 798 ms median (target 1000, met), open intent 883 ms (target 800, not met).
+
+**Not verified.** `e2e-extension` was not run. Dragging an intent between concepts while a third is unfolded. The verifier's base page was `day-2`, not the lane's base commit itself.
+
+**Cost.** Round 3 builder: opus at xhigh, 230k tokens, 51 minutes. Verifier: sonnet at medium, 176k tokens, 21 minutes.
+
+**Lessons.**
+
+- A check that failed "always on the fourth" was a fault of the view, not of the state. The probe that named it logged who wrote the store and where the node stood on screen. The brief's two guesses were both wrong, and it had said to treat them as guesses.
+- Checks that only measure (how tall a card draws, what fits at 700 px) gave the next round its scope. A frame at a readable zoom had hidden the air between cards, the fit-all frame showed it.
+- One build failed with a full disk, from a program outside the project. A failed webview build leaves the output folder empty, so a later run with `--no-build` fails in a confusing way.
