@@ -1,5 +1,5 @@
 // lane 22, part b: the page hands react flow the same object for every node and wire that did not change.
-import { applyNodeChanges, type Edge, type Node } from '@xyflow/react';
+import { NodeChangeset, type Edge, type Node } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
 import { hoverHolder } from '../src/graph/edges/wire-context.js';
@@ -82,14 +82,11 @@ describe('keepEqual, for a graph handed to the store', () => {
 
   it('a select of two nodes changes two objects, and the store keeps the rest', () => {
     const prev = [node('a', 'one', 0, { selected: true }), node('b', 'two'), node('c', 'three')];
-    // react flow's own applyNodeChanges, as App.tsx calls it on a click: a new object only for a node it changes
-    const picked = applyNodeChanges(
-      [
-        { id: 'a', type: 'select', selected: false },
-        { id: 'b', type: 'select', selected: true },
-      ],
-      [...prev],
-    );
+    // react flow's own changeset (13 dropped applyNodeChanges), as App.tsx applies it on a click: a new object only for a node it changes
+    const picked = new NodeChangeset<Node>([
+      { id: 'a', type: 'select', selected: false },
+      { id: 'b', type: 'select', selected: true },
+    ]).applyTo([...prev]);
     expect(picked[0]).not.toBe(prev[0]);
     expect(picked[1]).not.toBe(prev[1]);
     expect(picked[2]).toBe(prev[2]);

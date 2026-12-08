@@ -53,8 +53,14 @@ export interface PageFit {
   readonly partial: boolean;
 }
 
-// same rounding as react flow's parsePadding, so a fit that fits is the one it always was
-const padPx = (ratio: number, side: number): number => Math.floor((side - side / (1 + ratio)) * 0.5);
+// same rounding as react flow 12's parsePadding, so a fit that fits is the one it always was
+export const padPx = (ratio: number, side: number): number => Math.floor((side - side / (1 + ratio)) * 0.5);
+
+// react flow 13 reads a bare number as px, so a ratio goes in as the percent that gives 12's px.
+// the nudge keeps 13's floor from landing one px short (0.1 would on 335 of 8000 sides without it)
+export function rfPadding(ratio: number): `${number}%` {
+  return `${(100 * ratio) / (2 * (1 + ratio)) + 1e-9}%`;
+}
 
 /** lane 17: the view a fit by the page or by F takes. pure, the glue is in GraphCanvas. */
 export function pageFit(s: PageFitInput): PageFit {
