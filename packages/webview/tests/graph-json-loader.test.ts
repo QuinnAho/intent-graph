@@ -200,3 +200,47 @@ describe('applyGraphUpdate — a parent comes before its children', () => {
     expect(useGraphStore.getState().nodes.map((n) => [n.id, n.position.x, n.position.y]).sort()).toEqual(placesBefore);
   });
 });
+
+describe('applyGraphUpdate — the top level stays through an accept (lane 23 round 2)', () => {
+  // an engine that packs like elk's components: boxes of one height in a column, else in a row by height, smallest first.
+  // so two concepts swap places when the shorter one grows past the other
+  const packing = async (nodes: Array<{ id: string; height: number }>): Promise<Array<{ id: string; x: number; y: number }>> => {
+    if (new Set(nodes.map((n) => n.height)).size <= 1) return nodes.map((n, i) => ({ id: n.id, x: 0, y: i * 100 }));
+    const rank = [...nodes].sort((a, b) => a.height - b.height).map((n) => n.id);
+    return nodes.map((n) => ({ id: n.id, x: rank.indexOf(n.id) * 1000, y: 0 }));
+  };
+  const concept = (id: string): Record<string, unknown> => ({ id, kind: 'concept', title: id, body: {}, confidence: 'asserted', parent_id: null });
+  const intent = (id: string, parent: string): Record<string, unknown> => ({ id, kind: 'intent', title: id, body: {}, confidence: 'asserted', parent_id: parent });
+  const envelope = (aKids: number): typeof validEnvelope => ({
+    ...validEnvelope,
+    nodes: [concept('concept-a'), concept('concept-b'), ...Array.from({ length: aKids }, (_, i) => intent(`intent-a${i}`, 'concept-a')), intent('intent-b0', 'concept-b'), intent('intent-b1', 'concept-b')] as typeof validEnvelope.nodes,
+    edges: [],
+  });
+  const at = (id: string): { x: number; y: number } => ({ ...useGraphStore.getState().nodes.find((n) => n.id === id)!.position });
+
+  it('a concept that grows keeps its place and so does its neighbour, an undo gives every place back, a load packs again', async () => {
+    const { runLayout } = await import('../src/graph/layout/index.js');
+    vi.mocked(runLayout).mockImplementation(packing);
+    await loadGraphFromJson({ payload: envelope(1) });
+    // a has 1 intent and is shorter than b with 2, so a stands first
+    const a0 = at('concept-a');
+    const b0 = at('concept-b');
+    expect(a0.x).toBeLessThan(b0.x);
+
+    // an accept: a gets two more intents and is now taller than b. the engine alone would swap them
+    expect(await applyGraphUpdate(envelope(3))).toBe(true);
+    expect(useGraphStore.getState().nodes.some((n) => n.id === 'intent-a2')).toBe(true);
+    expect(at('concept-a')).toEqual(a0);
+    expect(at('concept-b')).toEqual(b0);
+
+    // the undo
+    expect(await applyGraphUpdate(envelope(1))).toBe(true);
+    expect(at('concept-a')).toEqual(a0);
+    expect(at('concept-b')).toEqual(b0);
+
+    // a fresh load of the grown graph is free to pack: b now stands first
+    await loadGraphFromJson({ payload: envelope(3) });
+    expect(at('concept-b').x).toBeLessThan(at('concept-a').x);
+    vi.mocked(runLayout).mockImplementation(async (nodes) => nodes.map((n, i) => ({ id: n.id, x: i * 100, y: 0 })));
+  });
+});

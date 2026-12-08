@@ -764,6 +764,8 @@ try {
     console.log(`ok no checks (${secs()}s) - with no verified_by the Checks group reads "${words.text}", its title says how to link one`);
   }
 
+  await acceptPlaces(browser, watch);
+
   // --timings: accept five proposals on a write copy of this repo and print click to drawn, for the lane note. not a gate.
   if (args.includes('--timings')) {
     const twork = mkdtempSync(join(tmpdir(), 'ig-readable-timing-'));
@@ -801,4 +803,99 @@ try {
   await finish(true, `floor, start corner, F twice, line, minimap, legend on this repo and the example, frames in ${relative(root, runDir).split('\\').join('/')}${wantFrames ? ' and .runs/frames-lane17' : ''}`);
 } catch (e) {
   await fail(`crashed: ${String((e && e.message) || e).split('\n')[0]}`);
+}
+
+// lane 23: places that stay put through an accept. the sheet's eight proposals, five accepts by Enter at 1440 by 900.
+// on each: the view and the zoom equal, the concept as wide, no box changes column, and a box that moved went straight
+// down from where the new intent landed or below it. then an undo gives every place of the fourth accept back, and a
+// reload gives the same places as live.
+async function acceptPlaces(browser, watch) {
+  const work = mkdtempSync(join(tmpdir(), 'ig-readable-places-'));
+  works.push(work);
+  cpSync(fixture, work, { recursive: true });
+  writeInfer(work, QUEUE_C);
+  const srv = await startServer('server-places', work, true);
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  watch(p, 'places');
+  await p.goto(srv.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await p.locator('.react-flow__node').first().waitFor({ timeout: 30000 });
+  await p.waitForTimeout(800);
+  // runs in the page: every drawn node's flow box, from its transform, and the view
+  const read = () => p.evaluate(() => ({
+    view: getComputedStyle(document.querySelector('.react-flow__viewport')).transform,
+    boxes: [...document.querySelectorAll('.react-flow__node')].map((e) => { const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(e.style.transform); return { id: e.getAttribute('data-id'), x: m ? Number(m[1]) : NaN, y: m ? Number(m[2]) : NaN, w: e.offsetWidth, h: e.offsetHeight }; }),
+  }));
+  const proposals = () => p.evaluate(() => document.querySelectorAll('.react-flow__node[data-id^="inferred:"]').length);
+  // the row is drawn once the page has laid out, then it opens unless it already is
+  const openRow = async () => {
+    await p.locator('[data-fold-row="concept-calculator"]').waitFor({ timeout: 30000 });
+    await p.waitForTimeout(800);
+    // the row says whether it is open, its proposals may stand below the window and not be drawn
+    const row = '[data-fold-row="concept-calculator"]';
+    if ((await p.locator(row).getAttribute('aria-expanded')) === 'true') return;
+    await p.locator(row).click();
+    await p.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-expanded') === 'true', row, { timeout: 30000 }).catch(async () => fail('places: the row of the concept did not open'));
+    await p.waitForTimeout(800);
+  };
+  // boxes in both reads that stand more than 1 px apart
+  const differ = (a, b) => { const was = new Map(a.boxes.map((x) => [x.id, x])); return b.boxes.filter((x) => { const o = was.get(x.id); return o && (Math.abs(o.x - x.x) > 1 || Math.abs(o.y - x.y) > 1); }); };
+  const width = (r) => r.boxes.find((x) => x.id === 'concept-calculator')?.w ?? null;
+  await openRow();
+  await p.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+  await p.keyboard.press('f');
+  await p.waitForTimeout(800);
+  const queue = await p.evaluate(() => [...document.querySelectorAll('.react-flow__node[data-id^="inferred:inf-c"]')].map((e) => ({ id: e.getAttribute('data-id'), r: e.getBoundingClientRect() })).sort((a, b) => a.r.left - b.r.left || a.r.top - b.r.top).map((x) => x.id));
+  if (queue.length !== QUEUE_C.length) await fail(`places: ${queue.length} of ${QUEUE_C.length} proposals are drawn after the unfold`);
+  await p.locator(`.react-flow__node[data-id="${queue[0]}"]`).click({ position: { x: 30, y: 30 } });
+  await p.waitForTimeout(1200);
+  const reads = [await read()];
+  await frame(p, 'places-0-before');
+  const moves = [];
+  for (let k = 1; k <= ACCEPT_RUNS; k++) {
+    const before = reads[reads.length - 1];
+    const count = await proposals();
+    await p.keyboard.press('Enter');
+    await p.waitForFunction((c) => document.querySelectorAll('.react-flow__node[data-id^="inferred:"]').length < c, count, { timeout: 30000 }).catch(async () => fail(`places: accept ${k} did not take a proposal away`));
+    await p.waitForTimeout(1500);
+    const after = await read();
+    reads.push(after);
+    const was = new Set(before.boxes.map((x) => x.id));
+    const added = after.boxes.filter((x) => !was.has(x.id) && x.id.startsWith('intent-'));
+    if (added.length !== 1) await fail(`places: accept ${k} drew ${added.length} new intents: ${added.map((x) => x.id).join(', ')}`);
+    const fresh = added[0];
+    const moved = differ(before, after);
+    const old = new Map(before.boxes.map((x) => [x.id, x]));
+    const sideways = moved.filter((x) => Math.abs(x.x - old.get(x.id).x) > 1);
+    const wrong = moved.filter((x) => x.y < old.get(x.id).y || old.get(x.id).y < fresh.y - 1);
+    moves.push(`${moved.length} (${moved.map((x) => Math.round(x.y - old.get(x.id).y)).join(' ')})`);
+    if (after.view !== before.view) await fail(`places: accept ${k} moved the view from ${before.view} to ${after.view}`);
+    if (width(after) !== width(before)) await fail(`places: accept ${k} made the concept ${width(after)} px wide, it was ${width(before)}`);
+    if (sideways.length) await fail(`places: accept ${k} moved ${sideways.length} boxes sideways: ${sideways.map((x) => `${x.id} ${old.get(x.id).x} to ${x.x}`).join(', ')}`);
+    if (wrong.length) await fail(`places: accept ${k} put the new intent at y ${fresh.y} and moved boxes the rule keeps: ${wrong.map((x) => `${x.id} ${old.get(x.id).y} to ${x.y}`).join(', ')}`);
+    if ([2, 4, 5].includes(k)) await frame(p, `places-${k}`);
+  }
+  // an undo of the last accept: every box back where it stood after the fourth
+  await p.locator('[data-notice-undo]').click();
+  await p.waitForFunction((c) => document.querySelectorAll('.react-flow__node[data-id^="inferred:"]').length > c, QUEUE_C.length - ACCEPT_RUNS, { timeout: 30000 }).catch(async () => fail('places: the undo did not bring the proposal back'));
+  await p.waitForTimeout(1500);
+  const undone = await read();
+  const notBack = differ(reads[ACCEPT_RUNS - 1], undone);
+  if (notBack.length) await fail(`places: after the undo ${notBack.length} boxes stand apart from the fourth accept: ${notBack.map((x) => x.id).join(', ')}`);
+  // a reload with the same intents: the same places as live
+  await p.reload({ waitUntil: 'domcontentloaded' });
+  await p.locator('.react-flow__node').first().waitFor({ timeout: 30000 });
+  await p.waitForTimeout(800);
+  await openRow();
+  // F so every box is drawn, a box outside the window is not (onlyRenderVisibleElements)
+  await p.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+  await p.keyboard.press('f');
+  await p.waitForTimeout(800);
+  const fresh = await read();
+  const off = differ(undone, fresh);
+  const both = fresh.boxes.filter((x) => undone.boxes.some((y) => y.id === x.id)).length;
+  if (both !== undone.boxes.length) await fail(`places: after a reload ${both} of the ${undone.boxes.length} live boxes are drawn`);
+  if (off.length) await fail(`places: after a reload ${off.length} of ${both} boxes differ from live: ${off.map((x) => x.id).join(', ')}`);
+  await p.close();
+  if (!(await stopServer(srv))) await fail('places server did not stop');
+  console.log(`ok places (${secs()}s) - five accepts of the sheet's eight proposals: the view and the concept's width stayed, no box changed column, boxes moved per accept ${moves.join(', ')} px, all down from the new intent. the undo put ${undone.boxes.length} boxes back at 0 px, a reload matched ${both} boxes`);
 }
