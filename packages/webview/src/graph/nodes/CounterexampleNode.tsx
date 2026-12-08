@@ -6,6 +6,7 @@ import type { NodeProps } from '@xyflow/react';
 
 import { registerLayoutSizer } from '../layout/sizing.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export interface CounterexampleNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
   inputRepr?: string;
@@ -13,6 +14,7 @@ export interface CounterexampleNodeData extends Omit<NodeChromeData, 'kind' | 'b
 }
 
 export function CounterexampleNode(props: NodeProps): JSX.Element {
+  countRender('counterexample', props.id);
   const data = props.data as unknown as CounterexampleNodeData;
   const chromeData: NodeChromeData = {
     kind: 'counterexample',

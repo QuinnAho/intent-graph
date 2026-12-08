@@ -5,12 +5,14 @@ import type { NodeProps } from '@xyflow/react';
 
 import { registerLayoutSizer } from '../layout/sizing.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export interface DecisionNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
   chosen?: string;
 }
 
 export function DecisionNode(props: NodeProps): JSX.Element {
+  countRender('decision', props.id);
   const data = props.data as unknown as DecisionNodeData;
   const chromeData: NodeChromeData = {
     kind: 'decision',

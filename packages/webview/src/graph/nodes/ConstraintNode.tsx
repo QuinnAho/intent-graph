@@ -5,12 +5,14 @@ import type { NodeProps } from '@xyflow/react';
 
 import { registerLayoutSizer } from '../layout/sizing.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export interface ConstraintNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
   predicateKind?: 'property' | 'type' | 'logical' | 'example';
 }
 
 export function ConstraintNode(props: NodeProps): JSX.Element {
+  countRender('constraint', props.id);
   const data = props.data as unknown as ConstraintNodeData;
   const chromeData: NodeChromeData = {
     kind: 'constraint',

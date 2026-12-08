@@ -9,6 +9,7 @@ import type { NodeProps } from '@xyflow/react';
 
 import { registerLayoutSizer } from '../layout/sizing.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export interface CodeSymbolNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
   qualifiedName?: string;
@@ -19,6 +20,7 @@ export interface CodeSymbolNodeData extends Omit<NodeChromeData, 'kind' | 'body'
 }
 
 export function CodeSymbolNode(props: NodeProps): JSX.Element {
+  countRender('code_symbol', props.id);
   const data = props.data as unknown as CodeSymbolNodeData;
   const chromeData: NodeChromeData = {
     kind: 'code_symbol',

@@ -7,12 +7,14 @@ import { useContext, useState } from 'react';
 import { WIRE_COLORS, WIRE_DEFAULT_COLOR, WIRE_TUNING } from '../view-tuning.js';
 import { HoverNodeContext } from './wire-context.js';
 import { wirePath } from './wire-path.js';
+import { countRender } from '../render-count.js';
 
 export function wireStyle(kind: string): { color: string; dash: string | undefined } {
   return { color: WIRE_COLORS[kind] ?? WIRE_DEFAULT_COLOR, dash: kind === 'supersedes' ? WIRE_TUNING.dash : undefined };
 }
 
 export function WireEdge(props: EdgeProps): JSX.Element {
+  countRender('wire', props.id);
   const { id, source, target, sourceX, sourceY, targetX, targetY, selected } = props;
   const kind = String((props.data as { kind?: unknown } | undefined)?.kind ?? 'references');
   const { color, dash } = wireStyle(kind);
