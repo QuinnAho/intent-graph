@@ -9,6 +9,7 @@ import type { InferredInfo } from '../../app/inferred-model.js';
 import { codeOf, nestOf } from '../nest-model.js';
 import { CodeRows } from './CodeRows.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export interface IntentNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
   summary?: string;
@@ -16,6 +17,7 @@ export interface IntentNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
 }
 
 export function IntentNode(props: NodeProps): JSX.Element {
+  countRender('intent', props.id);
   const data = props.data as unknown as IntentNodeData;
   const chromeData: NodeChromeData = {
     kind: 'intent',

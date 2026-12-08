@@ -9,7 +9,7 @@ import { Children, useEffect, useMemo, useState, type CSSProperties, type ReactN
 
 import { getNodeIcon } from '../graph/nodes/nodeIcons.js';
 import { CHECK_MARK, DRIFT_MARK } from '../graph/nodes/shared/nodeChrome.js';
-import { useGraphStore } from '../store/graph-slice.js';
+import { useGraphNodesBesidesSelection } from '../store/selectors.js';
 import { problemsLabel, useProblemsStore } from '../store/problems.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { BAR, COUNT_BUTTON, GROUP, GROUP_HEAD, GROUP_LABEL } from './bar-styles.js';
@@ -173,7 +173,7 @@ export function LegendButton(): JSX.Element {
 }
 
 export function StateBar(): JSX.Element {
-  const nodes = useGraphStore((s) => s.nodes);
+  const nodes = useGraphNodesBesidesSelection();
   const { counts, driftReport, checksLinked } = useMemo(() => glanceCounts(nodes as Node[]), [nodes]);
   const compact = useNarrowWindow(GLANCE_TUNING.compactBarPx);
   return (

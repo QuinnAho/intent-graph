@@ -26,6 +26,7 @@ import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
 import { useUiStore } from '../../store/ui-slice.js';
 import { foldOf } from '../fold-model.js';
 import { ConceptFoldRow } from './FoldRow.js';
+import { countRender } from '../render-count.js';
 
 const ADD_BUTTON = {
   display: 'inline-flex',
@@ -51,6 +52,7 @@ export interface ConceptNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
 }
 
 export function ConceptNode(props: NodeProps): JSX.Element {
+  countRender('concept', props.id);
   const data = props.data as unknown as ConceptNodeData;
   const chromeData: NodeChromeData = {
     kind: 'concept',

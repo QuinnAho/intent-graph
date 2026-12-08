@@ -6,6 +6,7 @@ import type { NodeProps } from '@xyflow/react';
 
 import { registerLayoutSizer } from '../layout/sizing.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export type TaskStatus =
   | 'proposed'
@@ -22,6 +23,7 @@ export interface TaskNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
 }
 
 export function TaskNode(props: NodeProps): JSX.Element {
+  countRender('task', props.id);
   const data = props.data as unknown as TaskNodeData;
   const chromeData: NodeChromeData = {
     kind: 'task',

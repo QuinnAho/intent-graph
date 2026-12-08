@@ -5,12 +5,14 @@ import type { NodeProps } from '@xyflow/react';
 
 import { registerLayoutSizer } from '../layout/sizing.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export interface RationaleNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
   text?: string;
 }
 
 export function RationaleNode(props: NodeProps): JSX.Element {
+  countRender('rationale', props.id);
   const data = props.data as unknown as RationaleNodeData;
   const chromeData: NodeChromeData = {
     kind: 'rationale',

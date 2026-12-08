@@ -45,6 +45,8 @@ import { readEditConfig } from '../transport/edit-api.js';
 import { dragHold } from '../graph/drag-hold.js';
 import { applyGraphUpdate, fetchGraphJson, loadGraphFromJson } from '../transport/graph-json-loader.js';
 import { pickInitialFit, readFocus, readLiveSource, type LiveSource } from '../transport/live-source.js';
+import { liveMark } from '../transport/live-timing.js';
+import { applyGraphEvents, heldFrom, isRepeatEvent, readGraphEvent, type GraphEvent, type HeldGraph } from '../transport/graph-patch.js';
 
 declare global {
   interface Window {
@@ -67,45 +69,58 @@ function waitForLayout(): Promise<void> {
   });
 }
 
-// follow a live server: every graph event refetches and merges in place, so
+// follow a live server: every graph event merges in place, so
 // the page never reloads and the viewport stays where the user left it.
+// lane 22 part d: an event that carries what changed is applied by id onto the graph the page applied last.
+// the first load, a missed version or an event with no patch fetch the whole graph.json as before.
 // the page's html element carries data-graph-version for scripts that watch it.
 function useLiveUpdates(live: LiveSource | null): void {
   useEffect(() => {
     if (!live) return undefined;
     let busy = false;
-    let again = false;
-    let seen = -1;
+    let seen: { boot?: string; version: number } | null = null;
     let stopped = false;
+    let held: HeldGraph | null = null;
+    let waiting: GraphEvent[] = [];
     const pull = async (): Promise<void> => {
-      if (busy) {
-        again = true;
-        return;
-      }
+      // the loop below takes what comes in while it runs
+      if (busy) return;
       busy = true;
-      try {
-        await waitForLayout();
-        await dragHold.whenFree();
-        const envelope = await fetchGraphJson(live.graphUrl);
-        if (!stopped && (await applyGraphUpdate(envelope))) {
-          const v = (envelope as unknown as { _live_version?: number })._live_version;
-          document.documentElement.dataset['graphVersion'] = String(v ?? '');
-          useUiStore.getState().bumpGraphVersion();
+      while (waiting.length > 0 && !stopped) {
+        try {
+          await waitForLayout();
+          await dragHold.whenFree();
+          const events = waiting;
+          waiting = [];
+          liveMark('pull');
+          const patched = applyGraphEvents(held, events);
+          // every event was one the page has already
+          if (patched !== null && patched === held) continue;
+          if (patched) liveMark('patched');
+          const envelope = patched ? patched.envelope : await fetchGraphJson(live.graphUrl);
+          if (!stopped && (await applyGraphUpdate(envelope))) {
+            const v = (envelope as unknown as { _live_version?: number })._live_version;
+            held = heldFrom(envelope);
+            document.documentElement.dataset['graphVersion'] = String(v ?? '');
+            useUiStore.getState().bumpGraphVersion();
+          }
+        } catch (err) {
+          console.warn('live update failed', err);
+          // the next event fetches the whole graph
+          held = null;
         }
-      } catch (err) {
-        console.warn('live update failed', err);
       }
       busy = false;
-      if (again && !stopped) {
-        again = false;
-        void pull();
-      }
     };
     const events = new EventSource(live.eventsUrl);
     events.addEventListener('graph', (ev) => {
-      const v = Number((JSON.parse((ev as MessageEvent<string>).data) as { version?: number }).version);
-      if (v === seen) return;
-      seen = v;
+      const read = readGraphEvent((ev as MessageEvent<string>).data);
+      if (!read) return;
+      liveMark(`event v${read.version}`);
+      // a new server start counts its versions from 1 again, so the start id is part of "seen"
+      if (isRepeatEvent(seen, read)) return;
+      seen = read.boot === undefined ? { version: read.version } : { boot: read.boot, version: read.version };
+      waiting.push(read);
       void pull();
     });
     return () => {

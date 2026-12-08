@@ -3,7 +3,7 @@
 
 import type { InferProposalRow, LiveActivity, LiveCodeRef, LiveDrift, LiveInferred, NodeActivity } from '@intentgraph/shared/schemas';
 
-import { toGraphJson, type BuildGraphResult } from '../build-graph.js';
+import type { BuildGraphResult } from '../build-graph.js';
 import { parseAnchor, type NodeAnchors } from '../parser/spec-md/anchors.js';
 import { activityMarks, type LaneFiles } from './activity-marks.js';
 import { codePlace, codeRefs, findTarget } from './code-refs.js';
@@ -101,7 +101,7 @@ export function composeLiveGraph(
   infer: LiveInferInput | null = null,
   activity: LiveActivityInput | null = null,
 ): LiveGraph {
-  const parsed = JSON.parse(toGraphJson(result)) as LiveGraph;
+  const parsed = exportShape(result);
   const toProblem = (severity: LiveProblem['severity']) => (p: { readonly file: string; readonly message: string }): LiveProblem => ({
     severity,
     file: toRelative(p.file, root),
@@ -162,6 +162,44 @@ export function composeLiveGraph(
   if (infer) addInferred(graph, infer.proposals, ids, symbolIds);
   if (activity) addActivity(graph, anchors, root, activity);
   return graph;
+}
+
+/**
+ * what JSON.parse(toGraphJson(result)) gives, built without the text in between (lane 22 part d, it was most of compose).
+ * one change: each edge gets an id from its kind and ends, the builder's ulids are new on every parse, so a rebuild
+ * would look like every edge changed. a second edge with the same kind and ends gets #1, #2 and so on.
+ */
+export function exportShape(result: BuildGraphResult): ExportShape {
+  const taken = new Map<string, number>();
+  const edges = result.edges.map((e) => {
+    const id = `${e.kind}:${e.src}->${e.dst}`;
+    const n = taken.get(id) ?? 0;
+    taken.set(id, n + 1);
+    return { id: n === 0 ? id : `${id}#${n}`, src: e.src, dst: e.dst, kind: e.kind, weight: e.weight };
+  });
+  return {
+    _format: 'intentgraph-l0-export',
+    _version: 1,
+    _generated_at: new Date().toISOString(),
+    summary: {
+      nodes: result.summary.nodes,
+      edges: result.summary.edges,
+      spec_nodes: result.summary.specNodes,
+      code_modules: result.summary.codeModules,
+      code_symbols: result.summary.codeSymbols,
+      skeleton_symbols: result.summary.skeletonSymbols,
+    },
+    nodes: result.nodes.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: JSON.parse(n.body) as unknown, confidence: n.confidence, parent_id: n.parentId })),
+    edges,
+  };
+}
+
+export interface ExportShape {
+  readonly _format: string;
+  readonly _version: number;
+  readonly nodes: LiveGraphNode[];
+  readonly edges: LiveGraphEdge[];
+  readonly [key: string]: unknown;
 }
 
 /** the agents list at the top, and on each node the lanes that touch it */

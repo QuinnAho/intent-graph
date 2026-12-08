@@ -11,6 +11,7 @@ import { useGraphStore } from '../../store/graph-slice.js';
 import { FOLD_BOX_ID, firstShownProposal, foldOf, foldRowLabel, foldRowTitle, type FoldInfo } from '../fold-model.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../view-tuning.js';
 import { RobotIcon } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 const ROW: CSSProperties = {
   display: 'flex',
@@ -91,6 +92,7 @@ export function ConceptFoldRow(props: { fold: FoldInfo | null }): JSX.Element | 
 
 /** the box at the root for proposals with no concept yet */
 export function InferredFoldNode(props: NodeProps): JSX.Element | null {
+  countRender('inferred_fold', props.id);
   const fold = foldOf(props);
   if (!fold) return null;
   return (

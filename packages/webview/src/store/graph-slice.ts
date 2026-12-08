@@ -10,6 +10,8 @@
 import { create } from 'zustand';
 import type { Edge, Node } from '@xyflow/react';
 
+import { keepEqual } from '../graph/same-objects.js';
+
 export type GraphLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface GraphState {
@@ -35,7 +37,9 @@ export const useGraphStore = create<GraphState>((set) => ({
   layoutReady: false,
 
   setLoading: () => set({ status: 'loading', errorMessage: null, layoutReady: false }),
-  setGraph: (nodes, edges) => set({ nodes, edges, status: 'ready', errorMessage: null }),
+  // lane 22: every new graph comes in here (a click, a fold, an open, a live update), and every node or wire
+  // equal by value to the one the store holds keeps the old object, so only what changed draws again
+  setGraph: (nodes, edges) => set((s) => ({ nodes: keepEqual(s.nodes, nodes), edges: keepEqual(s.edges, edges), status: 'ready', errorMessage: null })),
   setLayoutReady: (ready) => set({ layoutReady: ready }),
   setError: (message) => set({ status: 'error', errorMessage: message, layoutReady: false }),
 }));

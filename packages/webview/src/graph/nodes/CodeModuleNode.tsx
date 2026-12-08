@@ -9,6 +9,7 @@ import type { NodeProps } from '@xyflow/react';
 
 import { registerLayoutSizer } from '../layout/sizing.js';
 import { NodeChrome, type NodeChromeData } from './shared/nodeChrome.js';
+import { countRender } from '../render-count.js';
 
 export interface CodeModuleNodeData extends Omit<NodeChromeData, 'kind' | 'body'> {
   /** the file as a path from the root (lane 13), the live server no longer sends an absolute uri */
@@ -18,6 +19,7 @@ export interface CodeModuleNodeData extends Omit<NodeChromeData, 'kind' | 'body'
 }
 
 export function CodeModuleNode(props: NodeProps): JSX.Element {
+  countRender('code_module', props.id);
   const data = props.data as unknown as CodeModuleNodeData;
   const chromeData: NodeChromeData = {
     kind: 'code_module',

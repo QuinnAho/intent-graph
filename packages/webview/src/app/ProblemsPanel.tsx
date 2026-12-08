@@ -8,6 +8,7 @@ import { TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, type CSSProperties } from 'react';
 
 import { useGraphStore } from '../store/graph-slice.js';
+import { useGraphNodesBesidesSelection } from '../store/selectors.js';
 import { problemHint, problemNodeId, useProblemsStore, type GraphProblem } from '../store/problems.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { focusNode } from './direct-edit-actions.js';
@@ -89,7 +90,7 @@ function Row(props: { p: GraphProblem; nodeId: string | null }): JSX.Element {
 export function ProblemsPanel(): JSX.Element | null {
   const problems = useProblemsStore((s) => s.problems);
   const open = useProblemsStore((s) => s.open);
-  const nodes = useGraphStore((s) => s.nodes);
+  const nodes = useGraphNodesBesidesSelection();
   const ids = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes]);
   const shown = open && problems.length > 0;
   useEffect(() => {

@@ -12,7 +12,7 @@ import { getNodeIcon, type NodeKind } from '../graph/nodes/nodeIcons.js';
 import { DriftMark, EMPTY_SIDE, InferredPill, PinCount, RobotIcon, StatusMark, WarningMark, pinStyle, type DriftInfo } from '../graph/nodes/shared/nodeChrome.js';
 import { MARK_TUNING, OVERVIEW_TUNING } from '../graph/view-tuning.js';
 import { useUiStore } from '../store/ui-slice.js';
-import { useGraphStore } from '../store/graph-slice.js';
+import { useGraphNodesBesidesSelection } from '../store/selectors.js';
 import { ROBOT_DRIFT_TITLE, ROBOT_TITLE, legendKinds } from './glance-model.js';
 import { AtWorkGlyph, AtWorkMark } from '../graph/nodes/shared/AtWorkMark.js';
 import { NOBODY } from './agents-model.js';
@@ -112,7 +112,7 @@ export function Legend(): JSX.Element | null {
   const open = useUiStore((s) => s.legendOpen);
   const ref = useRef<HTMLElement>(null);
   const narrow = useNarrow();
-  const nodes = useGraphStore((s) => s.nodes);
+  const nodes = useGraphNodesBesidesSelection();
   const kinds = useMemo(() => new Set(legendKinds(KINDS.map((k) => k.kind), nodes as Node[])), [nodes]);
   useEffect(() => {
     if (!open) return undefined;
