@@ -60,6 +60,16 @@ interface UiState {
   readonly viewFocus: { readonly id: string; readonly seq: number } | null;
   /** lane 18: a node the page just picked (an accept), the canvas moves it clear of the panel at once if it must. seq bumps each time */
   readonly viewPick: { readonly id: string; readonly seq: number } | null;
+  /** lane 19: proposals accepted or dismissed and still drawn, dimmed until the live update takes them away */
+  readonly settling: ReadonlySet<string>;
+  setSettling(settling: ReadonlySet<string>): void;
+  /** lane 19: proposals settled by the page, newest last. an undo that brings one back selects it */
+  readonly settledStack: ReadonlyArray<string>;
+  /** lane 19: the proposal the page selected after a press. not a click on a node, so its panel opens without the double-click wait */
+  readonly pagePick: string | null;
+  setPagePick(id: string | null): void;
+  pushSettled(id: string): void;
+  popSettled(): string | null;
   /** lane 17: a fit by the page left part of the graph outside the view, the canvas says so until a move or F */
   readonly partialHint: boolean;
   /** the legend was opened once in this browser, so the "?" no longer needs its words */
@@ -111,7 +121,7 @@ function rememberLegendOpened(): void {
   }
 }
 
-export const useUiStore = create<UiState>((set) => ({
+export const useUiStore = create<UiState>((set, get) => ({
   editConfig: readEditConfig(undefined),
   createParent: null,
   pendingSelect: null,
@@ -169,4 +179,16 @@ export const useUiStore = create<UiState>((set) => ({
   focusView: (id) => set((s) => ({ viewFocus: { id, seq: (s.viewFocus?.seq ?? 0) + 1 } })),
   viewPick: null,
   pickInView: (id) => set((s) => ({ viewPick: { id, seq: (s.viewPick?.seq ?? 0) + 1 } })),
+  settling: new Set<string>(),
+  setSettling: (settling) => set((s) => (s.settling === settling ? s : { settling })),
+  settledStack: [],
+  pagePick: null,
+  setPagePick: (pagePick) => set((s) => (s.pagePick === pagePick ? s : { pagePick })),
+  pushSettled: (id) => set((s) => ({ settledStack: [...s.settledStack, id] })),
+  popSettled: () => {
+    const stack = get().settledStack;
+    const top = stack[stack.length - 1] ?? null;
+    if (top !== null) set({ settledStack: stack.slice(0, -1) });
+    return top;
+  },
 }));

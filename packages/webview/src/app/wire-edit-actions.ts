@@ -5,6 +5,7 @@
 import { useGraphStore } from '../store/graph-slice.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { setNodeParent, undoLastWrite } from '../transport/edit-api.js';
+import { NEXT_TUNING } from '../graph/view-tuning.js';
 import { NOT_A_PARENT_WIRE, changeNotice, deletableWire, endsOf, whyNotParent, type Ends } from '../graph/wire-edit-model.js';
 
 export function currentEnds(): Ends {
@@ -55,5 +56,19 @@ export async function undoLast(): Promise<void> {
   }
   const r = await undoLastWrite(ui.editConfig);
   if (!r.ok) ui.showNotice(r.message.replace(/ Nothing was saved\.$/, ''), 'refused', false);
-  else ui.showNotice(`Undone. ${r.value.file} is back as it was.`, 'done', false);
+  else {
+    selectAfterUndo();
+    ui.showNotice(`Undone. ${r.value.file} is back as it was.`, 'done', false);
+  }
+}
+
+// lane 19: the proposal the page settled last comes back with the undo, so it is selected once drawn.
+// the undo of another write pops it too: then it never comes back and the wait for it runs out
+function selectAfterUndo(): void {
+  if (!NEXT_TUNING.selectNext) return;
+  const ui = useUiStore.getState();
+  const back = ui.popSettled();
+  if (back === null) return;
+  ui.setSettling(new Set([...ui.settling].filter((x) => x !== back)));
+  ui.setPendingSelect(back);
 }

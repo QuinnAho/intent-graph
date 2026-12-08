@@ -18,7 +18,7 @@ import { RenameField } from './RenameField.js';
 import { PinContext } from '../../edges/wire-context.js';
 import { pinLabel, type PinSide } from '../../edges/wire-plan.js';
 import { wireStyle } from '../../edges/WireEdge.js';
-import { HEADER_COLORS, PROPOSAL_TUNING, WIRE_TUNING } from '../../view-tuning.js';
+import { HEADER_COLORS, NEXT_TUNING, PROPOSAL_TUNING, WIRE_TUNING } from '../../view-tuning.js';
 import { chipHidden } from '../../nest-model.js';
 import { activityOf, pickLook } from '../../../app/agents-model.js';
 import { useAgentsStore } from '../../../store/agents.js';
@@ -399,7 +399,9 @@ export function NodeChrome(props: { data: NodeChromeData; headerAction?: ReactNo
   const Icon = getNodeIcon(data.kind);
   const surface = pickSurface(data);
   const border = pickBorder(data);
-  const opacity = pickOpacity(data) * (data.inferred?.planned ? PLANNED_OPACITY : 1);
+  // lane 19: an accepted or dismissed proposal dims at the press, until the live update takes it away
+  const settling = useUiStore((s) => nodeId !== null && s.settling.has(nodeId));
+  const opacity = pickOpacity(data) * (data.inferred?.planned ? PLANNED_OPACITY : 1) * (settling ? NEXT_TUNING.settlingOpacity : 1);
   const inferred = data.inferred;
   const showPip = data.health !== undefined && data.health !== 'green';
   const showHandles = data.handlesHidden !== false;
@@ -424,7 +426,8 @@ export function NodeChrome(props: { data: NodeChromeData; headerAction?: ReactNo
       <div
         className="ig-node-body"
         data-pick-look={look}
-        {...(inferred ? { 'data-inferred': inferred.proposal_id, 'data-inferred-planned': inferred.planned ? 'true' : 'false' } : {})}
+        {...(settling ? { 'data-settling': '' } : {})}
+        {...(inferred ?{ 'data-inferred': inferred.proposal_id, 'data-inferred-planned': inferred.planned ? 'true' : 'false' } : {})}
         style={{
           width: '100%',
           height: '100%',

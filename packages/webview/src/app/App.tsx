@@ -13,8 +13,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { GraphCanvas } from '../graph/GraphCanvas.js';
 import { openDetails, openNodeMenu, openPaneMenu, renameNode } from './direct-edit-actions.js';
 import { directKey } from './direct-edit-model.js';
-import { acceptProposal, dismissProposal } from './inferred-actions.js';
-import { INFERRED_MENU_KIND, inferredKey, inferredOf } from './inferred-model.js';
+import { acceptProposal, dismissProposal, focusStop, focusWhenDrawn, keepFocusThroughUpdate } from './inferred-actions.js';
+import { INFERRED_MENU_KIND, inferredKey, inferredOf, isInferredId } from './inferred-model.js';
+import { proposalTab, pruneSettling } from './next-proposal-model.js';
+import { NEXT_TUNING } from '../graph/view-tuning.js';
 import { MENU_TUNING } from './direct-edit-tuning.js';
 import { EditPanel } from './EditPanel.js';
 import { Legend } from './Legend.js';
@@ -165,6 +167,7 @@ function useDirectEditKeys(): void {
       if (inferred && picked) {
         e.preventDefault();
         e.stopPropagation();
+        if (inferred === 'ignore') return;
         if (inferred === 'accept') void acceptProposal(picked.id);
         else if (inferred === 'dismiss') void dismissProposal(picked.id);
         else if (ui.editConfig.write) renameNode(picked.id);
@@ -183,6 +186,26 @@ function useDirectEditKeys(): void {
           openNodeMenu(picked.id, inferredOf(picked) ? INFERRED_MENU_KIND : picked.type, { x: (r?.left ?? 0) + MENU_TUNING.nodeInset, y: (r?.top ?? 0) + MENU_TUNING.nodeInset });
         } else openPaneMenu({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
       }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+}
+
+// lane 19, step 20: Tab from a proposal goes on through its column, drawn or not, Shift+Tab from the first one back to its row
+function useProposalTab(): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (!target?.classList.contains('react-flow__node')) return;
+      const id = target.getAttribute('data-id');
+      if (id === null || !isInferredId(id)) return;
+      const stop = proposalTab(useGraphStore.getState().nodes, id, e.shiftKey);
+      if (!stop) return;
+      e.preventDefault();
+      e.stopPropagation();
+      focusStop(stop);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -286,11 +309,33 @@ export function App(): JSX.Element {
     useUiStore.getState().setPendingSelect(null);
     // the layout that brought it may have put it out of view, the panel's own pan waits out a double-click (lane 18)
     useUiStore.getState().pickInView(pendingSelect);
+    // lane 19: a proposal back from an undo takes the keyboard focus, so Enter or Delete go on from it
+    if (isInferredId(pendingSelect)) window.setTimeout(() => focusWhenDrawn(pendingSelect), 0);
   }, [nodes, pendingSelect]);
+
+  // lane 19: the wait has a limit, so a later update cannot select something by surprise
+  useEffect(() => {
+    if (!pendingSelect) return undefined;
+    const t = window.setTimeout(() => {
+      if (useUiStore.getState().pendingSelect === pendingSelect) useUiStore.getState().setPendingSelect(null);
+    }, NEXT_TUNING.pendingWaitMs);
+    return () => window.clearTimeout(t);
+  }, [pendingSelect]);
+
+  // lane 19: a settled proposal stays dim until the update takes it away. the html element carries the
+  // selected ids of the store for scripts, a node outside the window is selected but not in the page
+  useEffect(() => {
+    const ui = useUiStore.getState();
+    ui.setSettling(pruneSettling(ui.settling, nodes));
+    document.documentElement.dataset['selected'] = nodes.filter((n) => n.selected === true).map((n) => n.id).join(' ');
+    // the update after a press draws the nodes again, the focus stays on the next proposal
+    window.requestAnimationFrame(keepFocusThroughUpdate);
+  }, [nodes]);
 
   useLiveUpdates(live);
   useDirectEditKeys();
   useWireEditKeys();
+  useProposalTab();
   const handleNodesChange = useCallback(onSelectionChange, []);
 
   if (status === 'error' && errorMessage) {

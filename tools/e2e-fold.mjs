@@ -19,6 +19,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dumpSelection, pageState, viewProblem, waitSelected } from './e2e-select-probe.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -430,6 +431,24 @@ try {
     return { at, first: kids[0]?.id ?? null };
   });
   if (!tabTo.first || tabTo.at !== tabTo.first) await fail(`Tab from the open row went to ${tabTo.at}, not its first proposal ${tabTo.first}`);
+  // lane 19, step 20: Tab on through the column reaches every proposal, drawn or not, Shift+Tab walks back to the row.
+  // a Tab to an undrawn one pans first, the one left behind leaves the page on the way, so the wait is for the next stop
+  const focusedId = () => page.evaluate(() => document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id') ?? document.activeElement?.getAttribute('data-fold-row') ?? null);
+  const stepFocus = async (key) => {
+    const was = await focusedId();
+    await page.keyboard.press(key);
+    await page.waitForFunction((w) => (document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id') ?? document.activeElement?.getAttribute('data-fold-row') ?? w) !== w, was, { timeout: 3000 }).catch(() => {});
+    return focusedId();
+  };
+  const walked = [tabTo.at];
+  for (let i = 1; i < IN_CONCEPT; i++) walked.push(await stepFocus('Tab'));
+  const reachedC = new Set(walked.filter((id) => id && id.startsWith('inferred:inf-c')));
+  if (reachedC.size !== IN_CONCEPT) await fail(`Tab through the open column reached ${reachedC.size} of ${IN_CONCEPT} proposals: ${walked.map((w) => (w ?? "none").replace("inferred:inf-", "")).join(" ")}`);
+  let back = null;
+  const backWalk = [];
+  for (let i = 0; i < IN_CONCEPT && back !== CONCEPT; i++) { back = await stepFocus('Shift+Tab'); backWalk.push(back); }
+  if (back !== CONCEPT) await fail(`Shift+Tab back from the last proposal did not reach the row ${CONCEPT}: ${backWalk.map((w) => (w ?? 'none').replace('inferred:inf-', '')).join(' ')}`);
+  console.log(`ok tab through (${secs()}s) - Tab reached ${reachedC.size} of ${IN_CONCEPT} proposals of the open column, drawn or not, Shift+Tab walked back to its own row`);
   await page.locator(`[data-fold-row="${CONCEPT}"]`).focus();
   await page.keyboard.press(' ');
   await page.waitForFunction((k) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === 'false', CONCEPT, { timeout: SHOW_LIMIT_MS }).catch(() => {});
@@ -472,13 +491,27 @@ try {
   if (!target || !target.startsWith('inf-c')) await fail(`the bar's count never reached a proposal in the concept: ${target}`);
   await page.waitForTimeout(700);
   await page.locator(node(`inferred:${target}`)).click({ position: { x: 30, y: 30 } });
+  await page.waitForTimeout(400);
+  const beforeAccept = await page.evaluate(pageState, `inferred:${target}`);
   await page.keyboard.press('Enter');
+  // lane 19: another proposal of the same concept takes the selection and the focus at the press
+  const nextOk = await page.waitForFunction((t) => {
+    const sel = (document.documentElement.dataset.selected ?? '').split(' ').filter(Boolean);
+    return sel.length === 1 && sel[0] !== t && sel[0].startsWith('inferred:inf-c') ? sel[0] : null;
+  }, `inferred:${target}`, { timeout: SHOW_LIMIT_MS }).then((h) => h.jsonValue()).catch(() => null);
+  if (!nextOk) await fail(`after Enter on ${target} no other proposal of the concept is selected: ${await dumpSelection(page, runDir, 'lane19-accept', null)}`);
   const title = all.find((p) => p.id === target).title;
   const file = join(work, 'spec', 'intents', `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.md`);
   const until = Date.now() + SHOW_LIMIT_MS;
   while (!existsSync(file) && Date.now() < until) await page.waitForTimeout(50);
   if (!existsSync(file)) await fail(`Enter inside the unfolded concept did not write ${basename(file)}`);
   await page.waitForFunction((n) => Number(document.querySelector('[data-inferred-count]')?.getAttribute('data-inferred-count')) === n, total - 1, { timeout: SHOW_LIMIT_MS });
+  await page.waitForTimeout(600);
+  const afterAccept = await page.evaluate(pageState, nextOk);
+  if (afterAccept.selected.join(' ') !== nextOk) await fail(`after the accept's update the store holds [${afterAccept.selected.join(' ')}], want ${nextOk}: ${await dumpSelection(page, runDir, 'lane19-accept-update', nextOk)}`);
+  if (afterAccept.focus !== nextOk) await fail(`after the accept the focus is on ${afterAccept.focus}, want ${nextOk}`);
+  const whyAccept = viewProblem(beforeAccept, afterAccept, nextOk);
+  if (whyAccept) await fail(`after the accept: ${whyAccept}`);
   // the canvas draws only what is in view, F brings every row back into it
   await page.waitForTimeout(400);
   await page.keyboard.press('f');
@@ -493,7 +526,9 @@ try {
   if (existsSync(file)) await fail('undo did not remove the accepted file');
   await page.waitForFunction((n) => Number(document.querySelector('[data-inferred-count]')?.getAttribute('data-inferred-count')) === n, total, { timeout: SHOW_LIMIT_MS });
   if ((await page.evaluate(readFold)).rows.find((r) => r.key === CONCEPT)?.open !== true) await fail('the live update after undo folded the concept again');
-  console.log(`ok accept and undo (${secs()}s) - Enter accepted ${target} inside the unfolded concept, undo took it back, the concept stayed unfolded, the rows add up`);
+  // lane 19: the proposal that came back is selected
+  if ((await waitSelected(page, `inferred:${target}`, SHOW_LIMIT_MS)) < 0) await fail(`after the undo ${target} is not selected: ${await dumpSelection(page, runDir, 'lane19-undo', `inferred:${target}`)}`);
+  console.log(`ok accept and undo (${secs()}s) - Enter accepted ${target} inside the unfolded concept and ${nextOk} took the selection and the focus with the view still, undo took it back and selected it, the concept stayed unfolded, the rows add up`);
 
   // a new report is a live update too: the concept stays unfolded and the row counts the new one
   reportN += 1;

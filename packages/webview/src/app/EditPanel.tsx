@@ -5,7 +5,7 @@
 
 import type { Node } from '@xyflow/react';
 import { Equal, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react';
 
 import { getNodeIcon, type NodeKind } from '../graph/nodes/nodeIcons.js';
 import { DriftMark, RobotIcon, StatusMark, type CheckStatus, type DriftInfo } from '../graph/nodes/shared/nodeChrome.js';
@@ -14,12 +14,13 @@ import { useUiStore } from '../store/ui-slice.js';
 import { createIntent, fetchEditableNode, saveNode, type EditableNode } from '../transport/edit-api.js';
 import { escapeLayer } from './direct-edit-model.js';
 import { focusNode, renameNode } from './direct-edit-actions.js';
-import { acceptProposal, dismissProposal } from './inferred-actions.js';
+import { acceptProposal, dismissProposal, panelPress } from './inferred-actions.js';
 import { inferredOf, inferredWords, sameAsLabel, type InferredInfo } from './inferred-model.js';
 import { useSettledId } from './use-settled-id.js';
 import { isDirty, isSaveKey, kindsProblem, pickEditNode, titleProblem, toggleKind, type Draft } from './edit-model.js';
 import { CREATE_TUNING } from './edit-tuning.js';
 import { PANEL_TUNING } from '../graph/view-tuning.js';
+import { sheetTopPx } from './next-proposal-model.js';
 
 const PANEL: CSSProperties = {
   position: 'absolute',
@@ -498,22 +499,75 @@ const MONO_LIST: CSSProperties = { ...LIST, fontFamily: 'var(--ig-font-mono, mon
 // a disabled button must not look like one that works
 const OFF: CSSProperties = { opacity: 0.45, cursor: 'not-allowed' };
 
+// lane 19: the three ways to settle a proposal, one component at the top of the panel, under the header.
+// it stands at the same place whatever the title and the body, so a queue is settled by clicks at one spot.
+// the docked panel of lane 20 takes it as it is
+export function InferredActions(props: { id: string }): JSX.Element {
+  const config = useUiStore((s) => s.editConfig);
+  const { id } = props;
+  const off = !config.write;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }} data-inferred-actions="">
+      <div style={ROW}>
+        <button type="button" style={off ? { ...PRIMARY, ...OFF } : PRIMARY} disabled={off} data-inferred-accept="" title={off ? config.readOnlyReason ?? 'Read only' : 'Accept as a declared intent (Enter)'} onClick={() => panelPress(() => void acceptProposal(id))}>
+          Accept
+        </button>
+        <button type="button" style={off ? { ...BUTTON, ...OFF } : BUTTON} disabled={off} data-inferred-edit="" title={off ? config.readOnlyReason ?? 'Read only' : 'Edit the title, then Enter accepts (F2)'} onClick={() => renameNode(id)}>
+          Edit title
+        </button>
+        <button type="button" style={off ? { ...BUTTON, ...OFF } : BUTTON} disabled={off} data-inferred-dismiss="" title={off ? config.readOnlyReason ?? 'Read only' : 'Dismiss (Delete)'} onClick={() => panelPress(() => void dismissProposal(id))}>
+          Dismiss
+        </button>
+      </div>
+      {off ? (
+        <div style={MUTED} data-inferred-readonly="">
+          {config.readOnlyReason}
+        </div>
+      ) : (
+        <div style={MUTED}>Enter accepts, F2 edits the title first, Delete dismisses. Ctrl+Z undoes.</div>
+      )}
+    </div>
+  );
+}
+
+// lane 19: in the sheet the proposal panel keeps its top, so the buttons under it stay put. the top is taken from the canvas
+// area with the notice strip counted in (sheetTopPx), the foot gives way to the strip, and the text under the buttons scrolls
+const FIXED_SHEET: CSSProperties = { ...SHEET, maxHeight: 'none', overflowY: 'hidden' };
+const SHEET_SCROLL: CSSProperties = { display: 'flex', flexDirection: 'column', gap: '12px', flex: '1 1 auto', minHeight: 0, overflowY: 'auto' };
+const WIDE_SCROLL: CSSProperties = { display: 'contents' };
+
+// the sheet's top in px, kept up to date as the window or the strip changes
+function useSheetTop(on: boolean): [RefObject<HTMLElement>, number | null] {
+  const ref = useRef<HTMLElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    const area = ref.current?.parentElement;
+    if (!on || !area) return undefined;
+    const measure = (): void => setTop(sheetTopPx(area.clientHeight, document.querySelector('[data-notice-strip]')?.getBoundingClientRect().height ?? 0, PANEL_TUNING.sheetShare));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(area);
+    return () => watch.disconnect();
+  }, [on]);
+  return [ref, top];
+}
+
 // the panel of a proposal: what the model read, from where, and the three ways to settle it
 function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
   const panelStyle = usePanelStyle();
+  const sheet = panelStyle === SHEET;
+  const [panelRef, sheetTop] = useSheetTop(sheet);
   const { node, info } = props;
-  const config = useUiStore((s) => s.editConfig);
   const data = node.data as { label?: unknown; body?: unknown };
   const title = String(data.label ?? node.id);
   const body = typeof data.body === 'string' ? data.body : '';
   const same = sameAsLabel(info);
-  const off = !config.write;
   useEditKeys(() => {}, () => {
     const { menuOpen, renameOpen } = openLayers();
     if (escapeLayer({ menuOpen, renameOpen, createOpen: false, panelOpen: true, panelDirty: false }) === 'panel-close') clearSelection();
   });
   return (
-    <aside style={panelStyle} data-sheet={panelStyle === SHEET ? 'true' : 'false'} data-edit-panel={node.id} data-inferred-panel={info.proposal_id} aria-label="Inferred intent">
+    <aside ref={panelRef} style={sheet ? { ...FIXED_SHEET, ...(sheetTop === null ? {} : { top: `${sheetTop}px` }) } : panelStyle} data-sheet={sheet ? 'true' : 'false'} data-edit-panel={node.id} data-inferred-panel={info.proposal_id} aria-label="Inferred intent">
       <div style={HEADER}>
         <RobotIcon size={18} />
         <span style={{ fontWeight: 600 }}>Inferred intent</span>
@@ -521,6 +575,8 @@ function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
           <X size={16} />
         </button>
       </div>
+      <InferredActions id={node.id} />
+      <div style={sheet ? SHEET_SCROLL : WIDE_SCROLL} data-inferred-scroll="">
       <div style={ROW}>
         {inferredWords(info).map((w) => (
           <span key={w} style={WORD} data-panel-word={w}>
@@ -567,24 +623,7 @@ function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
           ))}
         </ul>
       </div>
-      <div style={ROW}>
-        <button type="button" style={off ? { ...PRIMARY, ...OFF } : PRIMARY} disabled={off} data-inferred-accept="" title={off ? config.readOnlyReason ?? 'Read only' : 'Accept as a declared intent (Enter)'} onClick={() => void acceptProposal(node.id)}>
-          Accept
-        </button>
-        <button type="button" style={off ? { ...BUTTON, ...OFF } : BUTTON} disabled={off} data-inferred-edit="" title={off ? config.readOnlyReason ?? 'Read only' : 'Edit the title, then Enter accepts (F2)'} onClick={() => renameNode(node.id)}>
-          Edit title
-        </button>
-        <button type="button" style={off ? { ...BUTTON, ...OFF } : BUTTON} disabled={off} data-inferred-dismiss="" title={off ? config.readOnlyReason ?? 'Read only' : 'Dismiss (Delete)'} onClick={() => void dismissProposal(node.id)}>
-          Dismiss
-        </button>
       </div>
-      {off ? (
-        <div style={MUTED} data-inferred-readonly="">
-          {config.readOnlyReason}
-        </div>
-      ) : (
-        <div style={MUTED}>Enter accepts, F2 edits the title first, Delete dismisses. Ctrl+Z undoes.</div>
-      )}
     </aside>
   );
 }

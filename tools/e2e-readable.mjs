@@ -15,6 +15,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { armSelectTimer, cpuLoad, dumpSelection, median, pageState, readSelectTimer, viewProblem } from './e2e-select-probe.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -161,11 +162,31 @@ function readView(specIds) {
 const row = (id, title, over = {}) => ({
   id, folder: 'src', title, body: `${title}. Read from the code in src.`, anchors: ['src/math.ts'], belongs_under: 'concept-calculator', restates: null, confidence: 'inferred', planned: false, code_hash: `hash-${id}`, ...over,
 });
-function writeInfer(work, proposals) {
-  const dir = join(work, '.runs', 'infer', 'run-1');
+function writeInfer(work, proposals, n = 1) {
+  const dir = join(work, '.runs', 'infer', `run-${n}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'report.json'), JSON.stringify({ result: 'PASS', seconds: 0, note: 'canned', report: { incomplete: false, stopped: null, proposals } }));
-  writeFileSync(join(work, '.runs', 'infer', 'latest.json'), JSON.stringify({ result: 'PASS', seconds: 0, note: 'canned', report: '.runs/infer/run-1/report.json' }));
+  writeFileSync(join(work, '.runs', 'infer', 'latest.json'), JSON.stringify({ result: 'PASS', seconds: 0, note: 'canned', report: `.runs/infer/run-${n}/report.json` }));
+}
+// lane 19: the second report, five proposals whose titles and bodies differ in length (a body is 400 characters at most), so the panel's buttons are measured across them
+const QUEUE_B = [
+  ...[1, 10, 3, 6, 2].map((words, i) => row(`inf-b${i}`, `Queue proposal ${i + 1}${' with a longer title'.repeat(i % 3)}`, { body: `${'The code reads numbers and adds them. '.repeat(words)}` })),
+  row('inf-plan', 'Keeps a helper for later', { planned: true, belongs_under: null, confidence: 'semantic' }),
+];
+// the sheet's report: eight proposals, titles 29 to 87 characters and bodies 38 to 380, in an order that does not grow or shrink steadily
+const SHEET_TITLES = [29, 87, 44, 71, 33, 80, 52, 62];
+const SHEET_BODIES = [380, 38, 200, 90, 330, 60, 380, 140];
+const fill = (head, n) => `${head} ${'reads the numbers and adds them up '.repeat(12)}`.slice(0, n).trim();
+const QUEUE_C = SHEET_TITLES.map((tl, i) => row(`inf-c${i}`, fill(`Sheet ${i + 1}`, tl), { body: fill('The code', SHEET_BODIES[i]) }));
+const SHEET_PICKS = 5;
+const lane19Dir =join(root, '.runs', 'frames-lane19');
+// runs in the page: the screen boxes of the proposal panel's three buttons
+const panelButtons = (p) => p.evaluate(() => ['accept', 'edit', 'dismiss'].map((k) => { const r = document.querySelector(`[data-inferred-${k}]`)?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null; }));
+// the most any button's box differs from the first proposal's, px. a missing button is a fail by itself
+function buttonsOff(sets) {
+  const first = sets[0] ?? [];
+  const offs = sets.flatMap((set) => set.map((b, k) => (b && first[k] ? Math.max(...b.map((v, j) => Math.abs(v - first[k][j]))) : 9999)));
+  return Math.round(Math.max(0, ...offs) * 10) / 10;
 }
 const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const ACCEPT_RUNS = 5;
@@ -517,24 +538,160 @@ try {
     await p.waitForTimeout(300);
     console.log(`ok proposals and pins (${secs()}s) - planned text ${ratio.toFixed(1)} to 1, words ${wordRatio.toFixed(1)} to 1, opacity ${look.opacity}, ${pins.count} pins drawn 10 px and grabbed 6 px out at zoom ${pins.zoom.toFixed(2)}, all titled, plus says "${wordShown}", menu "${items.join(', ')}", right-click ends a rename`);
 
-    // accept: a toast with the file and Undo, the new intent selected, click to drawn timed five times
+    // lane 19 replaces "the accepted intent is selected": Enter settles the concept's queue, the next proposal
+    // of the concept is selected at once, the view stays, the last one leaves nothing selected and the focus on the concept
     await p.locator('[data-fold-row="concept-calculator"]').click();
+    await p.waitForTimeout(800);
+    // F fits the whole graph, so the five stand in the window and their drawn order can be read off the page
+    await p.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+    await p.keyboard.press('f');
+    await p.waitForTimeout(800);
+    const queue = await p.evaluate(() => [...document.querySelectorAll('.react-flow__node[data-id^="inferred:inf-a"]')]
+      .map((e) => ({ id: e.getAttribute('data-id'), r: e.getBoundingClientRect() }))
+      .sort((a, b) => a.r.left - b.r.left || a.r.top - b.r.top).map((x) => x.id));
+    if (queue.length !== ACCEPT_RUNS) await fail(`after the unfold ${queue.length} of ${ACCEPT_RUNS} proposals are drawn: ${queue.join(', ')}`);
+    await p.locator(`.react-flow__node[data-id="${queue[0]}"]`).click({ position: { x: 30, y: 30 } });
+    await p.locator(`[data-inferred-panel="${queue[0].slice('inferred:'.length)}"]`).waitFor({ timeout: SHOW_LIMIT_MS });
     await p.waitForTimeout(600);
+    mkdirSync(lane19Dir, { recursive: true });
+    const lane19Frame = (name) => p.screenshot({ path: join(lane19Dir, `${name}.jpg`), type: 'jpeg', quality: 85 });
+    await lane19Frame('1-before-first-accept');
     const times = [];
+    const goneMs = [];
+    const moved = [];
+    const loads = [];
+    const settled = new Set();
     for (let i = 0; i < ACCEPT_RUNS; i++) {
-      const title = `Readable proposal ${i + 1} for the calculator`;
-      const a = await acceptTimed(p, work, `inf-a${i}`, title);
-      if (!a.written) await fail(`accept did not write ${basename(a.file)}`);
-      if (!/Accepted/.test(a.toast) || !a.toast.includes(`${slug(title)}.md`) || !a.undo) await fail(`after accept the toast says ${JSON.stringify(a.toast)}, undo ${a.undo}`);
-      if (!a.selected) await fail(`the accepted intent ${a.id} is not selected`);
-      times.push(a.ms);
-      if (i === 0) await frame(p, 'accept-toast');
-      await p.keyboard.press('Escape');
-      await p.waitForTimeout(200);
+      const pressed = queue.find((id) => !settled.has(id));
+      const left = queue.filter((id) => !settled.has(id));
+      const at = left.indexOf(pressed);
+      const want = left[at + 1] ?? left[at - 1] ?? null;
+      const title = `Readable proposal ${Number(pressed.slice(-1)) + 1} for the calculator`;
+      const before = await p.evaluate(pageState, pressed);
+      if (!before.drawnSelected) await fail(`before accept ${i + 1} ${pressed} is not drawn selected: ${await dumpSelection(p, runDir, `lane19-before-${i + 1}`, pressed)}`);
+      await armSelectTimer(p, want);
+      const t = Date.now();
+      await p.keyboard.press('Enter');
+      const ms = await readSelectTimer(p, 5000);
+      const dim = await p.evaluate(pageState, pressed);
+      await p.waitForTimeout(60);
+      const early = await p.evaluate(pageState, want);
+      if (ms < 0) await fail(`after accept ${i + 1} of ${pressed} the selection is not ${want ?? 'empty'}: ${await dumpSelection(p, runDir, `lane19-accept-${i + 1}`, want)}`);
+      if (dim.inPage && !dim.settling) await fail(`the accepted ${pressed} is not dimmed while it waits for the update`);
+      times.push(Math.round(ms));
+      settled.add(pressed);
+      const file = join(work, 'spec', 'intents', `${slug(title)}.md`);
+      await p.waitForFunction((id) => !document.querySelector(`.react-flow__node[data-id="${id}"]`), pressed, { timeout: 30000 });
+      goneMs.push(Date.now() - t);
+      if (!existsSync(file)) await fail(`accept did not write ${basename(file)}`);
+      await p.waitForTimeout(900);
+      const after = await p.evaluate(pageState, want);
+      const toast = await p.evaluate(() => ({ text: document.querySelector('[data-notice]')?.textContent ?? '', undo: document.querySelector('[data-notice-undo]') !== null }));
+      if (!/Accepted/.test(toast.text) || !toast.text.includes(`${slug(title)}.md`) || !toast.undo) await fail(`after accept the toast says ${JSON.stringify(toast.text)}, undo ${toast.undo}`);
+      const sel = after.selected.join(' ');
+      if (sel !== (want ?? '')) await fail(`after accept ${i + 1} and the update the store holds [${sel}], want ${want ?? 'none'}: ${await dumpSelection(p, runDir, `lane19-update-${i + 1}`, want)}`);
+      if (want === null && after.focus !== 'concept-calculator') await fail(`with the queue empty the focus is on ${after.focus}, want concept-calculator`);
+      if (want !== null && after.focus !== want) await fail(`after accept ${i + 1} the focus is on ${after.focus}, want ${want}. right after the press it was on ${early.focus}`);
+      const why = viewProblem(before, after, want);
+      if (why) await fail(`after accept ${i + 1}: ${why}`);
+      if (want !== null && after.node && before.node) moved.push(Math.round(Math.hypot(after.node.left - before.node.left, after.node.top - before.node.top)));
+      loads.push(cpuLoad());
+      if (i === 0) { await frame(p, 'accept-toast'); await lane19Frame('2-after-first-accept'); }
+      if (i === 2) await lane19Frame('3-after-third-accept');
+      if (i === ACCEPT_RUNS - 1) await lane19Frame('4-after-last-accept');
     }
-    if (Math.max(...times) >= ACCEPT_LIMIT_MS) await fail(`accept to drawn took ${times.join(', ')} ms on the example, want under ${ACCEPT_LIMIT_MS}`);
+    if (Math.max(...goneMs) >= ACCEPT_LIMIT_MS) await fail(`press to the accepted proposal gone took ${goneMs.join(', ')} ms on the example, want under ${ACCEPT_LIMIT_MS}`);
+    const worst = Math.max(...times);
+    console.log(`ok accept (${secs()}s) - Enter settled ${ACCEPT_RUNS} in drawn order, each time the next one selected and focused, the last left the focus on the concept, the toast names the file with Undo, the view stayed`);
+    console.log(`  press to next drawn selected ms ${times.join(', ')}, median ${median(times)}, worst ${worst}, target 100 ${worst <= 100 ? 'met' : 'not met'}, cpu ${loads.map((l) => (l === null ? '?' : `${l}%`)).join(' ')}`);
+    console.log(`  press to accepted node gone ms ${goneMs.join(', ')} (measured only, bound ${ACCEPT_LIMIT_MS})`);
+    console.log(`  the newly selected stood ${moved.join(', ')} px from where the accepted one stood on screen`);
+
+    // clicks at one spot: five more proposals, Accept stands at the same screen place for each (step 13 at 1440), five clicks 1.5 s apart settle them
+    writeInfer(work, QUEUE_B, 2);
+    // the bar counts every open proposal, the concept's row may be outside the window and not drawn
+    await p.waitForFunction(() => Number(document.querySelector('[data-inferred-count]')?.getAttribute('data-inferred-count')) === 6, null, { timeout: SHOW_LIMIT_MS }).catch(async () => fail(`the second report did not show: the bar counts ${await p.evaluate(() => document.querySelector('[data-inferred-count]')?.getAttribute('data-inferred-count'))}, want 6`));
+    await p.waitForTimeout(600);
+    // step 13 at 480: the sheet, the count in the bar picks each proposal in turn
+    const boxes480 = [];
+    {
+      const q = await ex(480, 800);
+      const seen = [];
+      for (let k = 0; k < 10 && seen.length < 6; k++) {
+        await q.locator('[data-inferred-count] button').click();
+        await q.locator('[data-inferred-panel]').waitFor({ timeout: SHOW_LIMIT_MS });
+        await q.waitForTimeout(500);
+        const shown = await q.evaluate(() => document.querySelector('[data-inferred-panel]')?.getAttribute('data-inferred-panel') ?? null);
+        if (shown && !seen.includes(shown)) { seen.push(shown); boxes480.push(await panelButtons(q)); }
+      }
+      if (seen.length < 5) await fail(`at 480 the count picked ${seen.length} proposals, want 5 or more`);
+      await q.close();
+    }
+    const off480 = buttonsOff(boxes480);
+    if (off480 > 1) await fail(`at 480 the panel's buttons moved ${off480} px across ${boxes480.length} proposals, want 1 at most`);
+    console.log(`ok one place at 480 (${secs()}s) - Accept, Edit title and Dismiss stood within ${off480} px across ${boxes480.length} proposals in the sheet`);
+    const firstB = await p.evaluate(() => [...document.querySelectorAll('.react-flow__node[data-id^="inferred:inf-b"]')].map((e) => ({ id: e.getAttribute('data-id'), r: e.getBoundingClientRect() })).sort((a, b) => a.r.left - b.r.left || a.r.top - b.r.top)[0]?.id ?? null);
+    if (!firstB) await fail('no proposal of the second report is drawn');
+    await p.locator(`.react-flow__node[data-id="${firstB}"]`).click({ position: { x: 30, y: 30 } });
+    await p.locator('[data-inferred-panel]').waitFor({ timeout: SHOW_LIMIT_MS });
+    await p.waitForTimeout(600);
+    const spot = await rectOf(p, '[data-inferred-accept]');
+    const boxes1440 = [];
+    const clicked = [];
+    for (let i = 0; i < 5; i++) {
+      const shown = await p.evaluate(() => document.querySelector('[data-inferred-panel]')?.getAttribute('data-inferred-panel') ?? null);
+      if (!shown || !shown.startsWith('inf-b') || clicked.includes(shown)) await fail(`before click ${i + 1} the panel shows ${shown}: ${await dumpSelection(p, runDir, `lane19-click-${i + 1}`, shown ? `inferred:${shown}` : null)}`);
+      boxes1440.push(await panelButtons(p));
+      clicked.push(shown);
+      await p.mouse.click(spot.left + spot.width / 2, spot.top + spot.height / 2);
+      await p.waitForTimeout(1500);
+    }
+    const filesB = QUEUE_B.filter((r) => r.id.startsWith('inf-b')).filter((r) => existsSync(join(work, 'spec', 'intents', `${slug(r.title)}.md`))).length;
+    if (filesB !== 5) await fail(`five clicks at one spot wrote ${filesB} of 5 intents`);
+    const off1440 = buttonsOff(boxes1440);
+    if (off1440 > 1) await fail(`at 1440 the panel's buttons moved ${off1440} px across 5 proposals, want 1 at most`);
     await p.close();
-    console.log(`ok accept (${secs()}s) - toast names the file with Undo, the new intent is selected, click to drawn ${times.join(', ')} ms`);
+    console.log(`ok one spot (${secs()}s) - five clicks at ${Math.round(spot.left)}, ${Math.round(spot.top)} 1.5 s apart accepted ${clicked.join(', ')}, the buttons stood within ${off1440} px across the 5 at 1440`);
+  }
+
+  // step 14: the sheet at 480 with long and short text, the buttons stand at one screen spot and five clicks there accept five
+  {
+    writeInfer(work, QUEUE_C, 3);
+    const q = await ex(480, 800);
+    await q.waitForFunction(() => Number(document.querySelector('[data-inferred-count]')?.getAttribute('data-inferred-count')) === 8, null, { timeout: SHOW_LIMIT_MS }).catch(async () => fail(`the sheet's report did not show: the bar counts ${await q.evaluate(() => document.querySelector('[data-inferred-count]')?.getAttribute('data-inferred-count'))}, want 8`));
+    const info = () => q.evaluate(() => {
+      const panel = document.querySelector('[data-inferred-panel]');
+      const r = (el) => { const b = el?.getBoundingClientRect(); return b ? [Math.round(b.left * 10) / 10, Math.round(b.top * 10) / 10, Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10] : null; };
+      return { id: panel?.getAttribute('data-inferred-panel') ?? null, sheet: r(panel), header: r(panel?.firstElementChild), scroll: panel?.scrollTop ?? null, scrollH: panel?.scrollHeight ?? null, titleLen: document.querySelector('[data-inferred-title]')?.textContent?.length ?? 0, bodyLen: document.querySelector('[data-inferred-body]')?.textContent?.length ?? 0 };
+    });
+    const boxesC = [];
+    const dump = [];
+    await q.locator('[data-inferred-count] button').click();
+    await q.locator('[data-inferred-panel]').waitFor({ timeout: SHOW_LIMIT_MS });
+    await q.waitForTimeout(600);
+    const seenC = [];
+    for (let k = 0; k < 14 && seenC.length < 8; k++) {
+      const i = await info();
+      if (i.id && !seenC.includes(i.id)) { seenC.push(i.id); boxesC.push(await panelButtons(q)); dump.push(JSON.stringify({ ...i, buttons: boxesC[boxesC.length - 1] })); }
+      await q.locator('[data-inferred-count] button').click();
+      await q.waitForTimeout(500);
+    }
+    const offC = buttonsOff(boxesC);
+    if (seenC.length < 8 || offC > 1) await fail(`at 480 with long and short text the sheet's buttons moved ${offC} px across ${seenC.length} proposals, want 1 at most:\n${dump.join('\n')}`);
+    // five clicks at the spot of the first proposal's Accept
+    const filesBefore = readdirSync(join(work, 'spec', 'intents')).length;
+    const spotC = await rectOf(q, '[data-inferred-accept]');
+    const acceptedC = [];
+    for (let i = 0; i < SHEET_PICKS; i++) {
+      acceptedC.push((await info()).id);
+      await q.mouse.click(spotC.left + spotC.width / 2, spotC.top + spotC.height / 2);
+      await q.waitForTimeout(1500);
+      dump.push(`after click ${i + 1}: ${JSON.stringify(await q.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const n = document.querySelector('[data-notice]')?.getBoundingClientRect(); return { top: e ? `${e.tagName} ${[...e.attributes].map((a) => a.name).join(' ').slice(0, 60)}` : null, notice: n ? [n.left, n.top, n.width, n.height] : null }; }, [spotC.left + spotC.width / 2, spotC.top + spotC.height / 2]))}`);
+    }
+    const filesC = readdirSync(join(work, 'spec', 'intents')).length - filesBefore;
+    if (filesC !== SHEET_PICKS) await fail(`at 480 five clicks at one spot wrote ${filesC} of ${SHEET_PICKS} intents, the panel showed ${acceptedC.join(', ')}:\n${dump.join('\n')}`);
+    await q.close();
+    console.log(`ok sheet one spot (${secs()}s) - at 480 the buttons stood within ${offC} px across ${seenC.length} proposals of 29 to 87 characters, five clicks at ${Math.round(spotC.left)}, ${Math.round(spotC.top)} accepted ${acceptedC.join(', ')}`);
   }
 
   // part d on the example: under 600 px the panel is a sheet at the foot, the selected node above it, the bar two lines
