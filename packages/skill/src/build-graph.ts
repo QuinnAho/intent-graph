@@ -143,32 +143,60 @@ export interface CodeNodeInsert {
 export function build(opts: BuildGraphOptions): BuildGraphResult {
   const now = opts.now ?? Date.now();
   const repoRoot = resolve(opts.repoRoot);
-  const specRoot = opts.specRoot ?? `${repoRoot}/spec`;
+  const phase = opts.onPhase ?? (() => {});
+  const t0 = performance.now();
+  const spec = buildSpecPart(opts.specRoot ?? `${repoRoot}/spec`, now);
+  phase('spec', performance.now() - t0);
+  const code = buildCodePart({ ...opts, now });
+  return joinParts(spec, code);
+}
 
+/** Source 1: /spec markdown. */
+export type SpecPart = ReturnType<typeof parseSpecTree>;
+
+export function buildSpecPart(specRoot: string, now: number): SpecPart {
+  return parseSpecTree(specRoot, { now });
+}
+
+/** what the walk made of one code file, kept by the live server while the file's bytes stay the same (lane 22 part d) */
+export interface CodeFilePart {
+  readonly hash: string;
+  readonly nodes: ReadonlyArray<CodeNodeInsert>;
+  readonly edges: ReadonlyArray<EdgeInsert>;
+  readonly symbols: number;
+  readonly skeletons: number;
+  readonly warning: { readonly file: string; readonly message: string } | null;
+}
+
+/** relative path to what the walk made of it. a caller that keeps one across builds parses only the files that changed */
+export type CodeFileCache = Map<string, CodeFilePart>;
+
+/** Source 2: the tree-sitter walk of code files, in the walker's order. */
+export interface CodePart {
+  readonly nodes: ReadonlyArray<CodeNodeInsert>;
+  readonly edges: ReadonlyArray<EdgeInsert>;
+  readonly modules: number;
+  readonly symbols: number;
+  readonly skeletons: number;
+  readonly warnings: ReadonlyArray<{ readonly file: string; readonly message: string }>;
+}
+
+export function buildCodePart(opts: BuildGraphOptions & { readonly now: number; readonly cache?: CodeFileCache }): CodePart {
+  const repoRoot = resolve(opts.repoRoot);
   const phase = opts.onPhase ?? (() => {});
   let t = performance.now();
-  const lap = (name: 'spec' | 'list' | 'code'): void => {
-    const now = performance.now();
-    phase(name, now - t);
-    t = now;
-  };
-
-  // Source 1: /spec markdown.
-  const spec = parseSpecTree(specRoot, { now });
-  lap('spec');
-
-  // Source 2: tree-sitter walk of code files.
   const snapshot = collectProjectSnapshot(repoRoot);
-  lap('list');
-  const cache = new ParseCache();
-  const codeNodes: CodeNodeInsert[] = [];
-  const codeEdges: EdgeInsert[] = [];
-  const parseWarnings: Array<{ readonly file: string; readonly message: string }> = [];
-  let codeModuleCount = 0;
-  let codeSymbolCount = 0;
-  let skeletonSymbolCount = 0;
-
+  phase('list', performance.now() - t);
+  t = performance.now();
+  const parseCache = new ParseCache();
   const skipPrefixes = opts.skipPathPrefixes ?? DEFAULT_SKIP_PATH_PREFIXES;
+  const nodes: CodeNodeInsert[] = [];
+  const edges: EdgeInsert[] = [];
+  const warnings: Array<{ readonly file: string; readonly message: string }> = [];
+  let modules = 0;
+  let symbols = 0;
+  let skeletons = 0;
+  const seen = new Set<string>();
 
   for (const file of snapshot.files) {
     if (skipPrefixes.some((p) => file.relativePath.startsWith(p))) continue;
@@ -185,119 +213,147 @@ export function build(opts: BuildGraphOptions): BuildGraphResult {
       // hardening pass may surface these as warnings.
       continue;
     }
+    const hash = createHash('sha256').update(content).digest('hex');
+    seen.add(file.relativePath);
+    const kept = opts.cache?.get(file.relativePath);
+    const part = kept && kept.hash === hash ? kept : codeFilePart(file, absolutePath, content, hash, parseCache, opts.now);
+    opts.cache?.set(file.relativePath, part);
+    if (part.warning) warnings.push(part.warning);
+    if (part.nodes.length === 0) continue;
+    nodes.push(...part.nodes);
+    edges.push(...part.edges);
+    modules += 1;
+    symbols += part.symbols;
+    skeletons += part.skeletons;
+  }
+  // a file gone from the walk leaves the cache too
+  if (opts.cache) for (const path of [...opts.cache.keys()]) if (!seen.has(path)) opts.cache.delete(path);
+  phase('code', performance.now() - t);
+  return { nodes, edges, modules, symbols, skeletons, warnings };
+}
 
-    let parsed: ReturnType<typeof parseFile> = null;
-    try {
-      parsed = parseFile(absolutePath, content, cache);
-    } catch (err) {
-      // Tree-sitter native can throw on adversarial inputs (the 32 KiB
-      // default buffer, embedded null bytes, malformed UTF-8). Surface as
-      // a build warning rather than failing the whole pass — phase 7's
-      // hardening can revisit when language coverage expands.
-      parseWarnings.push({
-        file: file.relativePath,
-        message: `tree-sitter parse failed: ${(err as Error).message}`,
-      });
-      continue;
-    }
-    if (!parsed) continue; // unsupported extension (e.g. .py at L0 — phase 7)
+function codeFilePart(
+  file: { readonly relativePath: string; readonly language: string },
+  absolutePath: string,
+  content: string,
+  fileHash: string,
+  cache: ParseCache,
+  now: number,
+): CodeFilePart {
+  let parsed: ReturnType<typeof parseFile> = null;
+  try {
+    parsed = parseFile(absolutePath, content, cache);
+  } catch (err) {
+    // Tree-sitter native can throw on adversarial inputs (the 32 KiB
+    // default buffer, embedded null bytes, malformed UTF-8). Surface as
+    // a build warning rather than failing the whole pass — phase 7's
+    // hardening can revisit when language coverage expands.
+    const warning = { file: file.relativePath, message: `tree-sitter parse failed: ${(err as Error).message}` };
+    return { hash: fileHash, nodes: [], edges: [], symbols: 0, skeletons: 0, warning };
+  }
+  // unsupported extension (e.g. .py at L0 — phase 7)
+  if (!parsed) return { hash: fileHash, nodes: [], edges: [], symbols: 0, skeletons: 0, warning: null };
 
-    const moduleId = `code_module:${file.relativePath}`;
-    const fileHash = createHash('sha256').update(content).digest('hex');
+  const codeNodes: CodeNodeInsert[] = [];
+  const codeEdges: EdgeInsert[] = [];
+  let symbolCount = 0;
+  let skeletonCount = 0;
+  const moduleId = `code_module:${file.relativePath}`;
 
+  codeNodes.push({
+    id: moduleId,
+    kind: 'code_module',
+    title: file.relativePath,
+    body: JSON.stringify({
+      uri: toFileUri(absolutePath),
+      language: file.language,
+      file_hash: fileHash,
+    }),
+    confidence: 'extracted',
+    parentId: null,
+    version: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const symbols = extractCodeSymbols(toFileUri(absolutePath), parsed);
+  for (const symbol of symbols) {
+    // Symbol id is stable across reparses provided file path + qualified
+    // name + signature_hash all match. The composite-heuristic in
+    // tree-sitter.ts is what decides identity *after* a parse change; for
+    // a fresh build, this composite key is the canonical id.
+    const symbolId = `code_symbol:${file.relativePath}#${symbol.qualified_name}#${symbol.signature_hash.slice(0, 12)}`;
+    // parent_id is concept-boundary-only per tech-spec §4.1 line 179.
+    // Module-contains-symbol is edge-expressed (the produced_by edge below;
+    // see tech-spec §3.7 contain edges for the retrieval consumer). Setting
+    // parentId here would make the renderer treat the symbol as a sub-flow
+    // child of the module (graph-json-loader.ts:154 + ADR-0009), which is
+    // not what §3.5 line 141 ("sub-flows for concept boundaries") asks for.
     codeNodes.push({
-      id: moduleId,
-      kind: 'code_module',
-      title: file.relativePath,
-      body: JSON.stringify({
-        uri: toFileUri(absolutePath),
-        language: file.language,
-        file_hash: fileHash,
-      }),
+      id: symbolId,
+      kind: 'code_symbol',
+      title: symbol.qualified_name,
+      body: JSON.stringify(symbol),
       confidence: 'extracted',
       parentId: null,
       version: 0,
       createdAt: now,
       updatedAt: now,
     });
-    codeModuleCount += 1;
+    symbolCount += 1;
 
-    const symbols = extractCodeSymbols(toFileUri(absolutePath), parsed);
-    for (const symbol of symbols) {
-      // Symbol id is stable across reparses provided file path + qualified
-      // name + signature_hash all match. The composite-heuristic in
-      // tree-sitter.ts is what decides identity *after* a parse change; for
-      // a fresh build, this composite key is the canonical id.
-      const symbolId = `code_symbol:${file.relativePath}#${symbol.qualified_name}#${symbol.signature_hash.slice(0, 12)}`;
-      // parent_id is concept-boundary-only per tech-spec §4.1 line 179.
-      // Module-contains-symbol is edge-expressed (the produced_by edge below;
-      // see tech-spec §3.7 contain edges for the retrieval consumer). Setting
-      // parentId here would make the renderer treat the symbol as a sub-flow
-      // child of the module (graph-json-loader.ts:154 + ADR-0009), which is
-      // not what §3.5 line 141 ("sub-flows for concept boundaries") asks for.
-      codeNodes.push({
-        id: symbolId,
-        kind: 'code_symbol',
-        title: symbol.qualified_name,
-        body: JSON.stringify(symbol),
-        confidence: 'extracted',
-        parentId: null,
-        version: 0,
-        createdAt: now,
-        updatedAt: now,
-      });
-      codeSymbolCount += 1;
-
-      codeEdges.push({
-        id: ulid(),
-        src: symbolId,
-        dst: moduleId,
-        kind: 'produced_by',
-        weight: 1,
-        body: null,
-        createdAt: now,
-      });
-    }
-
-    // Tech-spec §7-J: ERROR / MISSING tree-sitter regions surface as
-    // synthetic `unknown_skeleton` code_symbol rows so phase-4 drift
-    // detection can reason about partial-parse regions. The id includes
-    // the start line+column because the sentinel qualified_name is
-    // shared across regions; signature_hash alone is not unique within
-    // a file when two regions share the same marker shape (e.g. two
-    // ERROR nodes of the same node-type at different positions).
-    const skeletons = extractUnknownSkeletons(toFileUri(absolutePath), parsed.entry.tree);
-    for (const skeleton of skeletons) {
-      const skeletonId = `code_symbol:${file.relativePath}#${UNKNOWN_SKELETON_NAME}#${skeleton.range.start.line}:${skeleton.range.start.column}`;
-      codeNodes.push({
-        id: skeletonId,
-        kind: 'code_symbol',
-        title: UNKNOWN_SKELETON_NAME,
-        body: JSON.stringify(skeleton),
-        confidence: 'extracted',
-        parentId: null,
-        version: 0,
-        createdAt: now,
-        updatedAt: now,
-      });
-      codeSymbolCount += 1;
-      skeletonSymbolCount += 1;
-
-      codeEdges.push({
-        id: ulid(),
-        src: skeletonId,
-        dst: moduleId,
-        kind: 'produced_by',
-        weight: 1,
-        body: null,
-        createdAt: now,
-      });
-    }
+    codeEdges.push({
+      id: ulid(),
+      src: symbolId,
+      dst: moduleId,
+      kind: 'produced_by',
+      weight: 1,
+      body: null,
+      createdAt: now,
+    });
   }
 
-  lap('code');
-  const allNodes = [...spec.nodes, ...codeNodes];
-  const allEdges = [...spec.edges, ...codeEdges];
+  // Tech-spec §7-J: ERROR / MISSING tree-sitter regions surface as
+  // synthetic `unknown_skeleton` code_symbol rows so phase-4 drift
+  // detection can reason about partial-parse regions. The id includes
+  // the start line+column because the sentinel qualified_name is
+  // shared across regions; signature_hash alone is not unique within
+  // a file when two regions share the same marker shape (e.g. two
+  // ERROR nodes of the same node-type at different positions).
+  const skeletons = extractUnknownSkeletons(toFileUri(absolutePath), parsed.entry.tree);
+  for (const skeleton of skeletons) {
+    const skeletonId = `code_symbol:${file.relativePath}#${UNKNOWN_SKELETON_NAME}#${skeleton.range.start.line}:${skeleton.range.start.column}`;
+    codeNodes.push({
+      id: skeletonId,
+      kind: 'code_symbol',
+      title: UNKNOWN_SKELETON_NAME,
+      body: JSON.stringify(skeleton),
+      confidence: 'extracted',
+      parentId: null,
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    symbolCount += 1;
+    skeletonCount += 1;
+
+    codeEdges.push({
+      id: ulid(),
+      src: skeletonId,
+      dst: moduleId,
+      kind: 'produced_by',
+      weight: 1,
+      body: null,
+      createdAt: now,
+    });
+  }
+  return { hash: fileHash, nodes: codeNodes, edges: codeEdges, symbols: symbolCount, skeletons: skeletonCount, warning: null };
+}
+
+/** the spec and the code as one result, the spec first */
+export function joinParts(spec: SpecPart, code: CodePart): BuildGraphResult {
+  const allNodes = [...spec.nodes, ...code.nodes];
+  const allEdges = [...spec.edges, ...code.edges];
 
   return {
     nodes: allNodes,
@@ -306,10 +362,10 @@ export function build(opts: BuildGraphOptions): BuildGraphResult {
       nodes: allNodes.length,
       edges: allEdges.length,
       specNodes: spec.nodes.length,
-      codeModules: codeModuleCount,
-      codeSymbols: codeSymbolCount,
-      skeletonSymbols: skeletonSymbolCount,
-      warnings: [...spec.warnings, ...parseWarnings],
+      codeModules: code.modules,
+      codeSymbols: code.symbols,
+      skeletonSymbols: code.skeletons,
+      warnings: [...spec.warnings, ...code.warnings],
       errors: spec.errors,
     },
   };

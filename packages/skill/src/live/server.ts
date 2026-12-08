@@ -12,8 +12,9 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 
 import { watch, type FSWatcher } from 'chokidar';
 
-import { build, type BuildGraphResult } from '../build-graph.js';
-import { readSpecAnchors, type NodeAnchors } from '../parser/spec-md/anchors.js';
+import type { BuildGraphResult } from '../build-graph.js';
+import type { NodeAnchors } from '../parser/spec-md/anchors.js';
+import { GraphSource } from './graph-source.js';
 import { ChangeBatcher, ContentHashGate, isWatchedFile } from './change-gate.js';
 import { needsTestRun, type LinkedFiles, type TestReport } from './check-status.js';
 import { TOKEN_HEADER, acceptProposal, apiError, checkWriteRequest, createIntent, dismissProposal, loadForEdit, localDate, saveEdit, parentsOnDisk, setParent, withParentsFromDisk, type ApiReply, type EditTarget } from './edit-api.js';
@@ -181,11 +182,14 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     infer = readInferSnapshot(root);
   };
 
-  const rebuild = (why: string): void => {
+  // lane 22 part d: a spec change reads the spec again and keeps the code, a code change parses the files that changed
+  const source = new GraphSource(root, (phase, ms) => clock.took(phase, ms));
+  const rebuild = (why: string, paths: ReadonlySet<string> | null): void => {
     const t0 = Date.now();
     try {
-      result = build({ repoRoot: root, onPhase: (phase, ms) => clock.took(phase, ms) });
-      anchors = clock.span('anchors', () => readSpecAnchors(join(root, 'spec')));
+      const next = source.update(paths);
+      result = next.result;
+      anchors = next.anchors;
     } catch (err) {
       // keep the last good graph, a half-saved file should not blank the page
       log(`rebuild failed (${why}): ${(err as Error).message}`);
@@ -226,7 +230,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   drift = readDriftSnapshot(root);
   let inferSeen = '';
   reloadInfer();
-  rebuild('start');
+  rebuild('start', null);
   linked = linkedFiles(anchors);
   runTests();
 
@@ -249,7 +253,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     }
     if (paths.size === 0) return;
     const before = linked;
-    rebuild([...paths].slice(0, 3).join(', ') + (paths.size > 3 ? ` and ${paths.size - 3} more` : ''));
+    rebuild([...paths].slice(0, 3).join(', ') + (paths.size > 3 ? ` and ${paths.size - 3} more` : ''), paths);
     linked = linkedFiles(anchors);
     if (needsTestRun(paths, before, linked)) runTests();
   });
