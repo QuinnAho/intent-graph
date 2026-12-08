@@ -72,8 +72,42 @@ Looked at before the start, the builder adds what it finds:
 
 - Status by exception, as in build dashboards and editor gutters (a line with nothing to say carries no mark): borrow the rule.
 - `hasLinkedCheck` in `glance-model.ts`: adopt, it already tells the two kinds of pending apart.
+- Builder: nothing new from outside. The rule shares one private test for the server's "no verified_by" reason with `hasLinkedCheck`, so the bar and the mark cannot disagree. No new dependency.
 
 ## Builder notes
+
+What changed (`W/` is `packages/webview/src/`):
+
+- `W/app/glance-model.ts`: `nodeMark(status, reasons, quiet)` is the rule, status and reasons in, mark or null out. Pending with "no verified_by" among the reasons and quiet on gives null. Pending with no reasons at all keeps its mark, the same reading as `hasLinkedCheck` and the bar. `NO_CHECK_WORDS` ("No check linked") and `NO_CHECK_HOW` are the panel's words, and `pendingTitle` builds its unlinked text from `NO_CHECK_HOW`, so the panel says what the hover text said.
+- `W/graph/view-tuning.ts`: `MARK_TUNING.quietPending`, on. Off brings the mark back on every pending node, the legend's old line back, and the panel's mark back.
+- `W/graph/nodes/shared/nodeChrome.tsx`: the header draws `nodeMark(...)`. The node body carries `data-node-check-status` with the status whether a mark is drawn or not. Nodes have no aria-label, their name is their text, so an unlinked node is no longer read out as "pending".
+- `W/app/EditPanel.tsx`, the status line only: no mark gives `[data-no-check]` with "No check linked." and what to do, its title is the old hover text. The reasons list under it is as it was.
+- `W/app/Legend.tsx`: the pending line says "A check is linked, no result yet." and a new line, "no mark", says no check is linked.
+- New test file `packages/webview/tests/quiet-marks.test.ts`, 8 tests: each status with and without a linked check, no reasons, no status, the switch both ways, the words. Ran 5 times, 8 of 8 each time.
+
+Asserts replaced (none removed without one in its place):
+
+- `tools/e2e-live.mjs` step 3: "unlinked node shows pending" became "unlinked node draws no mark" plus "its `data-node-check-status` is pending". Step 5b: `waitMark(..., 'pending')` became `waitStatus(..., 'pending')` on the attribute.
+- `tools/e2e-readable.mjs` part b: "the pending mark's title says verified_by" became: no mark on `intent-has-no-checks`, status pending on the node, its panel says "No check linked" and verified_by, the words carry the old title, and the panel draws no status mark. New in the floor loop: this repo draws 0 pending marks on nodes at 1440, 900, 700 and 480.
+- `tools/e2e-glance.mjs`: the legend's marks are still verified, failed, pending. Added: the legend has the "no mark" line, and the pending line says a check is linked.
+- `glance.test.ts` and `readable.test.ts` check the bar's counts and `pendingTitle`, which do not change. No assert there changed.
+
+Home boxes of this repo at the readable start, 1440 by 900 (files `.runs/frames-lane21/before|after/repo-home-boxes.json`, the probe is `.runs/frames-lane21/probe.mjs`, not in git):
+
+- 22 nodes before and after. Every x and y is the same, every width is the same.
+- 5 drawn heights got smaller: one constraint 98 to 62, four nodes 62 to 46. The title takes back the room the mark held and wraps on fewer lines. The layout still reserves the mark's room (`layout/title-room.ts`, not touched), so the places do not move and the drawn box sits inside its old slot. Nothing grew.
+- Marks on nodes: 22 pending before, 0 after.
+- Fixture (failing test and a canned drift report): verified, failed and every drift mark sit where they were, every box the same. `intent-has-no-checks` and the concept lost their pending mark. `constraint-bad-anchor` keeps its pending mark: its verified_by names a missing test, so a check is linked and the mark says something.
+- A box changed, so `tools/e2e-wires.mjs` ran: PASS, fixture 0 crossing 0 loose, 40 folded 0 crossing, repo 0 crossing on 4 wires, 0 loose.
+
+Runs on the lane head (`node tools/verify.mjs all`: PASS, 750 tests, base 742):
+
+- e2e-readable 3 of 3, e2e-live 3 of 3, e2e-glance 3 of 3.
+- e2e-inferred, e2e-edit, e2e-wires, e2e-drift-marks, e2e-agents, e2e-agents-view: 1 of 1 each.
+- e2e-fold: 0 of 2 ("Space on the row did not fold", then "Tab reached 1 of 2 fold rows"). The base webview source fails it the same way ("Space on the row did not fold"), so it is not this lane.
+- e2e-nested: 0 of 2, both on "click to settled" over its 1500 ms limit: medians 1612 and 1652 ms. The base source passed once beside it at 1477 ms (1334 to 1776). The machine ran near 88% CPU. Not settled whether the lane adds time: the drawn heights that shrank (above) are the one link to the layout this lane has. The next step is the gate-run script with the CPU load beside each run, five runs on each side.
+- Not run: e2e-extension (skipped by the brief). The switch off was checked by the unit tests only, not on the page.
+- Follow-up for the layout lane, not done here: `title-room.ts` could drop the mark's room for a node with no check linked, so the slot fits the drawn box again.
 
 ## Results
 
