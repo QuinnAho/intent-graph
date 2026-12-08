@@ -129,3 +129,28 @@ export async function readSelectTimer(p, limitMs) {
 }
 
 export const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
+
+/** runs in the page: what holds the keyboard focus (tag, data attributes) and the state of a fold row */
+export function focusState(key) {
+  const a = document.activeElement;
+  const row = document.querySelector(`[data-fold-row="${CSS.escape(key)}"]`);
+  return {
+    active: a ? { tag: a.tagName, cls: String(a.className).slice(0, 80), data: Object.fromEntries([...a.attributes].filter((x) => x.name.startsWith('data-')).map((x) => [x.name, x.value])), node: a.closest('.react-flow__node')?.getAttribute('data-id') ?? null } : null,
+    rowInPage: row !== null,
+    rowOpen: row?.getAttribute('data-fold-open') ?? null,
+    rowIsActive: row !== null && row === a,
+    selected: (document.documentElement.dataset.selected ?? '').split(' ').filter(Boolean),
+    view: getComputedStyle(document.querySelector('.react-flow__viewport')).transform,
+    drawnNodes: document.querySelectorAll('.react-flow__node').length,
+  };
+}
+
+/** saves the focus state and a frame beside the run, returns one line for a fail message */
+export async function dumpFocus(p, runDir, name, key) {
+  const s = await p.evaluate(focusState, key).catch((e) => ({ error: String(e) }));
+  await p.waitForTimeout(700);
+  const later = await p.evaluate(focusState, key).catch((e) => ({ error: String(e) }));
+  writeFileSync(join(runDir, `${name}.json`), JSON.stringify({ key, ...s, viewLater: later.view, rowInPageLater: later.rowInPage }, null, 2));
+  await p.screenshot({ path: join(runDir, `${name}.jpg`), type: 'jpeg', quality: 80 }).catch(() => {});
+  return `focus ${JSON.stringify(s.active)}, row in page ${s.rowInPage}, open ${s.rowOpen}, row focused ${s.rowIsActive}, view ${s.view} then ${later.view}, row later ${later.rowInPage}, selected [${(s.selected ?? []).join(' ')}]. dump ${name}.json and .jpg in ${runDir}`;
+}
