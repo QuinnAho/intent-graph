@@ -16,7 +16,7 @@ The owner on 2026-12-07, paraphrased: this grows into the next IDE, and it has t
 | Lane | What | Status |
 |---|---|---|
 | 19 next after accept | After an accept or a dismiss the next proposal of that concept is selected at the press and the view stays, the way a triage list works. Five presses of one key, or five clicks at one spot, settle five proposals | on `day-2` since 2026-12-08 (merge `d0c76ce`), not on `main`. Not right yet: the places jump when an accept makes the concept change shape (call 26). Note: [[next-proposal]] |
-| 20 docked details | The details panel gets room of its own at the right of a wide window, so a click selects, the panel shows it and the graph never moves. A narrow window keeps the sheet at the foot | go on 2026-12-07 (call 17). After the speed lane, before lane 15, which builds into the panel. It is the first panel of an editor-style layout. Note: [[details-dock]] |
+| 20 docked details | The details panel gets room of its own at the right of a wide window, so a click selects, the panel shows it and the graph never moves. A narrow window keeps the sheet at the foot | go on 2026-12-07 (call 17). In work on the branch `details-dock` since 2026-12-08, cut from `day-2` with lane 22 on it. Before lane 15, which builds into the panel. It is the first panel of an editor-style layout. Note: [[details-dock]] |
 | 22 fast click, part C | React Flow 13 in place of 12. Parts A, B and D of the lane (the measure, the same objects, changes by id) are on `day-2` | built on the branch `flow-13` on 2026-12-08: 13.0.3, the same render counts and the same speed as 12, no box moved. Waits for its gate and a verifier, then merges as a merge of its own so it can be taken back alone. Note: [[fast-click]] |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after lane 20. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
@@ -32,7 +32,7 @@ The owner on 2026-12-07, paraphrased: this grows into the next IDE, and it has t
 Next, in order:
 
 1. Part C: gate `flow-13`, a fresh verifier with the held-back checks (the mouse, the keys, the wheel, pixels against 12), then merge into `day-2` or leave it on its branch with the numbers.
-2. Lane 20, the docked panel ([[details-dock]]). Its note was read at an older commit: check its lines against the code first. Then lane 15.
+2. Lane 20, the docked panel ([[details-dock]]), is in work on its branch, the note read again against the code at `269f0d4`. Whichever of part C and lane 20 merges second gets the other merged in first. Then lane 15.
 3. Delete the merged worktrees under `.wt` with their branches once nothing runs from there (`next-proposal`, `first-open-jump`, `steady-boxes`, `quiet-marks`, `accept-places`, `fold-flake`, `fast-click`, `fast-wire`, and the gate and verify checkouts). Run `e2e-extension` after VS Code has restarted.
 
 Also open:

@@ -7,7 +7,7 @@
 // vscode-messenger streaming via ../transport/messenger-client.ts. The
 // store shape is unchanged; only the producer differs.
 
-import { applyNodeChanges, type Node, type NodeChange, type NodeSelectionChange } from '@xyflow/react';
+import { NodeChangeset, type Node } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { GraphCanvas } from '../graph/GraphCanvas.js';
@@ -141,11 +141,11 @@ function firstFit(nodes: ReadonlyArray<Node>, focus: string | null): string[] | 
 }
 
 // keep selection in the store so a live update does not clear it
-function onSelectionChange(changes: NodeChange[]): void {
-  const select = changes.filter((c): c is NodeSelectionChange => c.type === 'select');
+function onSelectionChange(changes: NodeChangeset): void {
+  const select = changes.getByType('select');
   if (select.length === 0) return;
   const s = useGraphStore.getState();
-  s.setGraph(applyNodeChanges(select, [...s.nodes] as Node[]), s.edges);
+  s.setGraph(new NodeChangeset<Node>(select).applyTo([...s.nodes] as Node[]), s.edges);
 }
 
 // F2 renames, Enter opens details, the menu key opens the menu. read in the capture phase,

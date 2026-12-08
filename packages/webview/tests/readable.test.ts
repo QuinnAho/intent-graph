@@ -1,7 +1,7 @@
 // lane 17: a first view you can read. the fit floor, the start corner and F twice.
 import { describe, expect, it } from 'vitest';
 
-import { nextFitKind, pageFit, showsPartialHint, type PageFitInput } from '../src/graph/fit-model.js';
+import { nextFitKind, padPx, pageFit, rfPadding, showsPartialHint, type PageFitInput } from '../src/graph/fit-model.js';
 import { minimapShown } from '../src/graph/overview-model.js';
 import { FIT_TUNING, OVERVIEW_TUNING } from '../src/graph/view-tuning.js';
 
@@ -85,6 +85,23 @@ describe('pageFit', () => {
   it('never divides by a zero size', () => {
     const f = pageFit(input({ bounds: { x: 0, y: 0, width: 0, height: 0 }, canvas: { width: 0, height: 0 } }));
     expect(Number.isFinite(f.viewport.zoom)).toBe(true);
+  });
+});
+
+describe('rfPadding', () => {
+  // react flow 13's parsePadding of a percent: floor(side * percent * 0.01). it must give 12's px for a ratio
+  const px13 = (pct: string, side: number): number => Math.floor(side * parseFloat(pct) * 0.01);
+  it('gives react flow 13 the px react flow 12 took from the same ratio, on every side up to 8000 px', () => {
+    for (const ratio of [FIT_TUNING.padding, 0.1, 0.5, 1]) {
+      const pct = rfPadding(ratio);
+      expect(pct.endsWith('%')).toBe(true);
+      const off: number[] = [];
+      for (let side = 1; side <= 8000; side++) if (px13(pct, side) !== padPx(ratio, side)) off.push(side);
+      expect({ ratio, pct, off: off.slice(0, 5) }).toEqual({ ratio, pct, off: [] });
+    }
+    // by hand: 0.2 on 1440 is (1440 - 1200) / 2 = 120, on 900 it is (900 - 750) / 2 = 75
+    expect(px13(rfPadding(0.2), 1440)).toBe(120);
+    expect(px13(rfPadding(0.2), 900)).toBe(75);
   });
 });
 
