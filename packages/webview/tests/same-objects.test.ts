@@ -3,7 +3,7 @@ import { applyNodeChanges, type Edge, type Node } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
 import { hoverHolder } from '../src/graph/edges/wire-context.js';
-import { deepEqual, keepEqual, keepShallow, onlySelectionDiffers, shallowEqual } from '../src/graph/same-objects.js';
+import { deepEqual, keepEqual, keepMoved, keepShallow, onlySelectionDiffers, shallowEqual } from '../src/graph/same-objects.js';
 import { useGraphStore } from '../src/store/graph-slice.js';
 
 const node = (id: string, label: string, x = 0, extra: Partial<Node> = {}): Node => ({
@@ -126,6 +126,58 @@ describe('keepShallow, for what the canvas builds from the store', () => {
     expect(second[0]).toBe(first[0]);
     expect(second[1]).not.toBe(first[1]);
     expect(second[1]?.selected).toBe(true);
+  });
+});
+
+describe('keepMoved, round 2: a node that only moved carries the size react flow measured', () => {
+  const sizes = new Map([['a', { width: 120, height: 44 }], ['b', { width: 90, height: 30 }]]);
+  const measuredOf = (id: string): { width?: number; height?: number } | undefined => sizes.get(id);
+
+  it('keeps what keepShallow keeps, and the list when all are kept', () => {
+    const first = [node('a', 'one'), node('b', 'two')];
+    expect(keepMoved(first, [...first], measuredOf)).toBe(first);
+    const second = keepMoved(first, [first[0]!, { ...first[1]!, selected: true }], measuredOf);
+    expect(second[0]).toBe(first[0]);
+    expect(second[1]?.measured).toBeUndefined();
+  });
+
+  it('a node moved with the same data gives a new object with the measured size, its place the new one', () => {
+    const first = [node('a', 'one', 0), node('b', 'two', 0)];
+    // data rebuilt equal by value, only the place differs: the size cannot have changed
+    const second = keepMoved(first, [node('a', 'one', 200), first[1]!], measuredOf);
+    expect(second[0]).not.toBe(first[0]);
+    expect(second[0]?.position).toEqual({ x: 200, y: 0 });
+    expect(second[0]?.measured).toEqual({ width: 120, height: 44 });
+    expect(second[1]).toBe(first[1]);
+  });
+
+  it('a node whose title, size, parent or look changed gets no size, so react flow measures it again', () => {
+    const first = [node('a', 'one', 0)];
+    expect(keepMoved(first, [node('a', 'two', 200)], measuredOf)[0]?.measured).toBeUndefined();
+    expect(keepMoved(first, [node('a', 'two', 0)], measuredOf)[0]?.measured).toBeUndefined();
+    expect(keepMoved(first, [node('a', 'one', 200, { width: 101 })], measuredOf)[0]?.measured).toBeUndefined();
+    expect(keepMoved(first, [node('a', 'one', 200, { parentId: 'p' })], measuredOf)[0]?.measured).toBeUndefined();
+    expect(keepMoved(first, [node('a', 'one', 200, { className: 'ig-drop-dim' })], measuredOf)[0]?.measured).toBeUndefined();
+  });
+
+  it('a new node, or one react flow has not measured, gets no size', () => {
+    const first = [node('a', 'one', 0)];
+    expect(keepMoved(first, [node('c', 'three', 0)], measuredOf)[0]?.measured).toBeUndefined();
+    expect(keepMoved(first, [node('a', 'one', 200)], () => undefined)[0]?.measured).toBeUndefined();
+    expect(keepMoved(first, [node('a', 'one', 200)], () => ({ width: 120 }))[0]?.measured).toBeUndefined();
+  });
+
+  it('a node that carries a size is kept as it is on the next build from the same parts, and moved again carries the size of now', () => {
+    const first = [node('a', 'one', 0)];
+    const moved = keepMoved(first, [node('a', 'one', 200)], measuredOf);
+    const rebuilt = { ...moved[0]! };
+    delete rebuilt.measured;
+    const again = keepMoved(moved, [rebuilt], measuredOf);
+    expect(again).toBe(moved);
+    sizes.set('a', { width: 150, height: 44 });
+    const third = keepMoved(moved, [node('a', 'one', 400)], measuredOf);
+    expect(third[0]?.measured).toEqual({ width: 150, height: 44 });
+    sizes.set('a', { width: 120, height: 44 });
   });
 });
 

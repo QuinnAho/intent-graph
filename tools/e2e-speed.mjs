@@ -9,6 +9,7 @@
 //   e a live update: one title changed on disk, from the graph event in the page to the label drawn, 5 times,
 //     with the fetch, the parse and the bytes of graph.json
 //   f a pan: the canvas dragged 600 px in 1 s, frames over 50 ms and the longest frame
+//   s on the repo: a spec node retitled on disk while outside the window, brought back, its box grown and its wire ends on its pins
 //   g for a to e: node and wire component renders (packages/webview/src/graph/render-count.ts) beside what is drawn
 // times come from the page's clock. every row prints the cpu load before and after, the machine is shared.
 // --budget checks the counts against LIMITS and the times against TARGETS: a count over its limit fails, a time
@@ -34,21 +35,23 @@ const TARGETS = [
 ];
 const TIME_FAIL_TIMES = 3;
 const TIME_FAIL_BELOW_LOAD = 50;
-// count limits, the most renders in one action of the row. part b, measured on the lane after part b, the repo graph pinned to REPO_AT.
+// count limits, the most renders in one action of the row, the repo graph pinned to REPO_AT. part b measured on the lane after
+// part b, unfold, fold, open and close after part b round 2 (what was measured plus 10 percent, rounded up).
 // the rule of the lane note (scope 10): a select renders the node selected, the one deselected and their wires, at most 6 node
-// components. a one-label update at most 3. an unfold, a fold, an open and a close the nodes whose place or data changed: on the
-// repo every code node moves when the spec block changes size, so those rows still render the code block, see the lane note, part b.
-// part a's numbers, for the record: select 2861, unfold 2879, fold 2861, open and close 2863, update 2863 on the repo
+// components. a one-label update at most 3. an unfold, a fold, an open and a close the nodes whose data changed: on the
+// repo every code node moves when the spec block changes size, and since round 2 a node that only moved keeps its measured size,
+// so outside the window it is not mounted. part a's numbers, for the record: select 2861, unfold 2879, fold 2861, open and close
+// 2863, update 2863 on the repo. after part b: unfold 2834, fold 2816, open and close 2822
 const LIMITS = [
   { graph: 'repo', row: 'a', what: 'node renders per select', max: 6 },
   { graph: 'repo', row: 'a', what: 'wire renders per select', max: 5 },
-  { graph: 'repo', row: 'c', what: 'node renders per unfold', max: 2834 },
+  { graph: 'repo', row: 'c', what: 'node renders per unfold', max: 21 },
   { graph: 'repo', row: 'c', what: 'wire renders per unfold', max: 0 },
-  { graph: 'repo', row: 'c', what: 'node renders per fold', max: 2816 },
+  { graph: 'repo', row: 'c', what: 'node renders per fold', max: 2 },
   { graph: 'repo', row: 'c', what: 'wire renders per fold', max: 0 },
-  { graph: 'repo', row: 'd', what: 'node renders per open', max: 2822 },
+  { graph: 'repo', row: 'd', what: 'node renders per open', max: 6 },
   { graph: 'repo', row: 'd', what: 'wire renders per open', max: 1 },
-  { graph: 'repo', row: 'd', what: 'node renders per close', max: 2822 },
+  { graph: 'repo', row: 'd', what: 'node renders per close', max: 6 },
   { graph: 'repo', row: 'd', what: 'wire renders per close', max: 1 },
   { graph: 'repo', row: 'e', what: 'node renders per update', max: 3 },
   { graph: 'repo', row: 'e', what: 'wire renders per update', max: 4 },
@@ -514,9 +517,107 @@ async function runGraph(name, srv, work, pick) {
   out.rows.f = { load: [la, lb], ...pan };
   console.log(`row f ${name} (${secs()}s) - pan ${PAN_PX} px: ${pan.frames} frames, ${pan.long} over ${LONG_FRAME_MS} ms, longest ${pan.longest} ms, ${loadText(la, lb)}`);
 
+  if (pick.fileOf) await staleStep(name, srv, work, page, pick.fileOf);
+
   if (errors.length) await fail(`${name}: page errors: ${errors.slice(0, 2).join(' | ')}`);
   await page.close();
   return out;
+}
+
+// in the page: a node's height, and for each drawn wire on it where the wire ends against its pin, in flow units.
+// react flow draws a wire end from the pin boxes it measured, so a stale size shows as an end that moved off its pin
+const pinsOf = (p, id) => p.evaluate((nid) => {
+  const el = document.querySelector(`.react-flow__node[data-id="${CSS.escape(nid)}"]`);
+  if (!el) return null;
+  const c = document.querySelector('.react-flow').getBoundingClientRect();
+  const m = new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform);
+  const toFlow = (x, y) => ({ x: (x - c.left - m.e) / m.a, y: (y - c.top - m.f) / m.a });
+  const pin = (cls) => {
+    const r = el.querySelector(`.react-flow__handle.${cls}`)?.getBoundingClientRect();
+    return r ? toFlow(r.left + r.width / 2, r.top + r.height / 2) : null;
+  };
+  const ends = [];
+  for (const g of document.querySelectorAll(`[data-wire-src="${CSS.escape(nid)}"], [data-wire-dst="${CSS.escape(nid)}"]`)) {
+    const path = g.querySelector('.react-flow__edge-path');
+    if (!path) continue;
+    const src = g.getAttribute('data-wire-src') === nid;
+    const at = src ? path.getPointAtLength(0) : path.getPointAtLength(path.getTotalLength());
+    const pc = pin(src ? 'source' : 'target');
+    if (pc) ends.push({ wire: `${g.getAttribute('data-wire-src')}>${g.getAttribute('data-wire-dst')}`, end: src ? 'src' : 'dst', dx: Math.round((at.x - pc.x) * 10) / 10, dy: Math.round((at.y - pc.y) * 10) / 10 });
+  }
+  const t = el.querySelector('[data-node-title]');
+  return { height: Math.round(el.getBoundingClientRect().height / m.a), titleHeight: t ? Math.round(t.getBoundingClientRect().height / m.a) : -1, style: el.getAttribute('style'), title: t?.textContent ?? '', ends };
+}, id);
+
+// round 2 of part b: a node that only moved keeps the size react flow measured. a node whose title changed while it
+// was outside the window must still be measured again: brought into view, its box has grown and its wire ends sit on its pins
+const STALE_TITLE = `Stale probe, a title long enough to wrap onto more lines than the one it replaces, so the box of this node grows${', and grows'.repeat(16)}`;
+const STALE_END_PX = 1.5;
+async function staleStep(name, srv, work, page, fileOf) {
+  stage = `${name} row s`;
+  await home(page);
+  await serverQuiet(srv, page);
+  // a node whose height the layout did not fix, so a longer title grows its box
+  const cands = await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-wire-src], [data-wire-dst]')].flatMap((g) => [g.getAttribute('data-wire-src'), g.getAttribute('data-wire-dst')]))]
+    .map((x) => ({ id: x, el: document.querySelector(`.react-flow__node-intent[data-id="${CSS.escape(x)}"], .react-flow__node-constraint[data-id="${CSS.escape(x)}"], .react-flow__node-decision[data-id="${CSS.escape(x)}"]`) }))
+    .filter((c) => c.el).map((c) => ({ id: c.id, fixed: c.el.style.height !== '' })).sort((a, b) => a.id.localeCompare(b.id)), null);
+  const id = cands.find((c) => !c.fixed && fileOf(c.id) !== undefined)?.id;
+  if (!id) await fail(`${name} row s: no drawn spec node with a drawn wire, a spec file and a height of its own: ${JSON.stringify(cands)}`);
+  const before = await pinsOf(page, id);
+  if (!before || before.ends.length === 0) await fail(`${name} row s: ${id} has no wire end against a pin: ${JSON.stringify(before)}`);
+  // the view moves right until the node is outside the window and not drawn, and back the same way after
+  const drag = async (dx) => {
+    const at = await page.evaluate((w) => {
+      const c = document.querySelector('.react-flow').getBoundingClientRect();
+      for (let y = c.top + 40; y < c.bottom - 40; y += 20) {
+        for (let x = c.left + 20 + Math.max(0, -w); x < c.right - Math.max(0, w) - 20; x += 20) {
+          if (document.elementFromPoint(x, y)?.classList.contains('react-flow__pane')) return { x, y };
+        }
+      }
+      return null;
+    }, dx);
+    if (!at) await fail(`${name} row s: no empty spot of the pane to drag ${dx} px from`);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + dx, at.y, { steps: 10 });
+    await page.mouse.up();
+    await settled(page);
+  };
+  const viewNow = () => page.evaluate(() => getComputedStyle(document.querySelector('.react-flow__viewport')).transform);
+  const v0 = await viewNow();
+  let drags = 0;
+  for (; drags < 8 && (await page.locator(node(id)).count()) > 0; drags++) await drag(PAN_PX);
+  if ((await page.locator(node(id)).count()) > 0) await fail(`${name} row s: ${id} could not be moved outside the window`);
+  const file = join(work, fileOf(id));
+  const original = readFileSync(file, 'utf8');
+  const seen = await page.evaluate(() => window.__graphSeen ?? 0);
+  writeFileSync(file, original.replace(/^title: .*$/m, `title: ${STALE_TITLE}`));
+  try {
+    await page.waitForFunction((v) => (window.__graphSeen ?? 0) > v && window.__graphPulls === 0, seen, { timeout: 30000 });
+    await settled(page);
+    await page.waitForTimeout(300);
+    const offscreen = (await page.locator(node(id)).count()) === 0;
+    if (!offscreen) await fail(`${name} row s: ${id} was drawn when the update had landed, so the step proves nothing`);
+    const v1 = await viewNow();
+    for (let i = 0; i < drags; i++) await drag(-PAN_PX);
+    const back = await page.locator(node(id)).waitFor({ timeout: 10000 }).then(() => true, () => false);
+    if (!back) await fail(`${name} row s: ${id} not drawn after the view came back. ${drags} drags, view ${v0} to ${v1} to ${await viewNow()}, ${await page.locator('.react-flow__node').count()} nodes drawn`);
+    await settled(page);
+    const after = await pinsOf(page, id);
+    const moved = after.ends.map((e) => {
+      const b = before.ends.find((x) => x.wire === e.wire && x.end === e.end);
+      return { ...e, off: b ? Math.round(Math.hypot(e.dx - b.dx, e.dy - b.dy) * 10) / 10 : null };
+    });
+    console.log(`row s ${name} - ${id} retitled outside the window: height ${before.height} to ${after.height}, wire ends against pins before ${JSON.stringify(before.ends)}, after ${JSON.stringify(moved)}`);
+    if (!after.title.includes(STALE_TITLE.slice(0, 30))) await fail(`${name} row s: ${id} does not show the new title: ${after.title}`);
+    if (after.height <= before.height) await fail(`${name} row s: the new title did not grow the box of ${id} (${before.height} to ${after.height}), so the step proves nothing. title ${before.titleHeight} to ${after.titleHeight}, style ${before.style} to ${after.style}`);
+    if (moved.length !== before.ends.length || moved.some((e) => e.off === null || e.off > STALE_END_PX)) await fail(`${name} row s: a wire end of ${id} is off its pin after the update: ${JSON.stringify(moved)}`);
+    console.log(`  ok stale size ${name}: the box grew and ${moved.length} wire ends sit on the pins as before (within ${STALE_END_PX})`);
+  } finally {
+    writeFileSync(file, original);
+  }
+  await page.waitForFunction((nid) => !document.querySelector(`.react-flow__node[data-id="${CSS.escape(nid)}"] [data-node-title]`)?.textContent.includes('Stale probe'), id, { timeout: 30000 }).catch(() => {});
+  await serverQuiet(srv, page);
 }
 
 // the table, the values the budget reads, and the budget's verdicts
@@ -646,6 +747,7 @@ try {
         await serverQuiet(rsrv, p);
         return acc.body.id;
       },
+      fileOf: (id) => fileOf.get(id),
       // the first drawn intent, in id order, with a spec file
       labelTarget: async (p) => {
         const ids = await p.evaluate(() => [...document.querySelectorAll('.react-flow__node.react-flow__node-intent')].map((e) => e.getAttribute('data-id')).sort());

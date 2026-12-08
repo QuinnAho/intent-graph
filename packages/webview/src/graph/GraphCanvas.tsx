@@ -36,7 +36,7 @@ import { SPEC_KINDS } from '../transport/live-source.js';
 import { ContextMenu } from './ContextMenu.js';
 import { HoverNodeContext, hoverHolder, PinContext } from './edges/wire-context.js';
 import { planWires } from './edges/wire-plan.js';
-import { keepShallow, onlySelectionDiffers } from './same-objects.js';
+import { keepMoved, keepShallow, onlySelectionDiffers } from './same-objects.js';
 import { WireEdge } from './edges/WireEdge.js';
 import { viewToClearPanel, viewToShowPick } from './keep-in-view.js';
 import { dragHold } from './drag-hold.js';
@@ -498,7 +498,8 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       else if (connectFrom === n.id) out.className = 'ig-drop-from';
       return out;
     });
-    const kept = keepShallow(keptNodes.current, built);
+    // round 2: a node that only moved keeps the size react flow measured, so off screen it is not mounted again
+    const kept = keepMoved(keptNodes.current, built, (id) => rfRef.current?.getInternalNode(id)?.measured);
     keptNodes.current = kept;
     return kept as Node[];
   }, [shownNodes, boxes, dragAt, connectFrom, dropBox, ends]);

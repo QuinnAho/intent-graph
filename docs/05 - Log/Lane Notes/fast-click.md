@@ -217,6 +217,17 @@ Nothing shows stale (step 9). Each kind of change after a live update with no re
 
 Every end-to-end script but `e2e-extension` passed once on the lane head (4423082): live, edit, inferred, glance, wires, drift-marks, agents, agents-view, fold, nested, readable. They ran beside the budget runs on a busy machine. `e2e-fold` printed an unfold median of 1423 ms and `e2e-nested` a click to settled of 1485 ms, both under their 1500 limit but without room: those two still render the code block, see above.
 
+### Part B, round 2
+
+The guess held: a node handed in with `measured` keeps its pin boxes, and an off-screen node with pin boxes stays unmounted. No `width`, `height` or `initialWidth` was needed. One change, one run of the repo rows (cpu 100 percent the whole run): unfold 2834 node renders to 19 and 1508 ms to 73, fold 2816 to 1, open and close 2822 to 5, select and update as before.
+
+Why it is enough, from the source (`@xyflow/system` 0.0.76): `adoptUserNodes` builds a new internal node for a new object, takes `measured` from that object, and keeps the old `handleBounds` when the object has `measured`. `getNodesInside` forces a node into the drawn set only when it has no `handleBounds`. `updateNodeInternals` measures a mounted node again when its size differs from `measured` or it has no pin boxes, so a node in the window is always put right by react flow's own observer.
+
+What was built:
+- `keepMoved` in `W/graph/same-objects.ts`, in place of `keepShallow` for the canvas's nodes. A node built from the same parts keeps its old object, as before (a size it carries is not counted as a difference). A node equal by value on every field but `position` gets a new object with the size react flow measured. Anything else (title, size, parent, look, a new node, a node not measured yet) gets no size, so react flow measures it again. Unit tests in `packages/webview/tests/same-objects.test.ts` (5 new, 15 in the file, run 5 times).
+- The size comes from react flow's own store, `getInternalNode(id).measured` through the instance the canvas already holds. The store's node objects stay as they are. Reuse: react flow's own `measured` contract adopted. The `dimensions` changes through `onNodesChange` skipped: a node whose size did not change sends none, so a map fed by them would miss sizes react flow already has.
+- The stale case, row s of `tools/e2e-speed.mjs` (repo graph): a spec node with a drawn wire is panned outside the window, its title changed on disk to one that wraps, and after the update it is brought back. Its box must have grown and each wire end must sit against its pin as before, within 1.5 flow units.
+
 ## Results
 
 ## Orchestrator's check
