@@ -189,7 +189,22 @@ What each step bought, the repo graph, select row (node renders per select, medi
 
 A select renders 2 to 4 node components: the node selected and the one deselected, in some clicks twice (why twice was not looked into). The wire renders are 0 to 5 of the 4 drawn wires (which ones was not looked into).
 
-The live update after step 8: 2 node renders (the label's node, twice), was 2863, and 713 ms from the event to the label, of which the fetch is 624 (part D's condition holds). Unfold, fold, open and close still render about 2820 on the repo. Every code node there gets a new object by value, the likely reason being that the code block moves when the spec block changes size, so React Flow mounts them all to measure them. That fits the rule of step 10 (the nodes whose place changed), but it is most of the time left. Two ways on, neither done here: hand React Flow the size it measured (`measured`) with a node whose size did not change, so a moved node off screen stays unmounted, or have the layout keep the code block in place. The second is the layout lane's ground.
+The live update after step 8: 2 node renders (the label's node, twice), was 2863, and 713 ms from the event to the label, of which the fetch is 624 (part D's condition holds). Unfold, fold, open and close still render about 2820 on the repo. Every code node there gets a new object by value: the code block moves when the spec block changes size (`e2e-fold` prints it, "code block: 2790 drawn nodes dropped 1962 px" on the unfold of concept-spec-driven-loop), so React Flow mounts them all to measure them. That fits the rule of step 10 (the nodes whose place changed), but it is most of the time left. Two ways on, neither done here: hand React Flow the size it measured (`measured`) with a node whose size did not change, so a moved node off screen stays unmounted, or have the layout keep the code block in place. The second is the layout lane's ground.
+
+"After B", on the lane head, 3 runs (the first 3 of 5 budget runs, all 5 passed with the same counts), the machine busy from outside the project as before. Repo at 5e236d4, times are medians in ms, cpu the load before and after:
+
+| row | run 1 | run 2 | run 3 | node renders (before) | wire renders (before) | drawn nodes / wires |
+| --- | --- | --- | --- | --- | --- | --- |
+| a select (target 100) | 16 (93/93) | 18 (100/65) | 17 (66/79) | 2-4 (2861) | 0-5 (8) | 23 / 4 |
+| b settle after select | 20 | 22 | 21 | | | |
+| c unfold (target 400) | 1465 (88/99) | 1410 (100/82) | 1443 (68/99) | 2834 (2879) | 0 (8) | 25 / 4 |
+| c fold | 1430 | 1450 | 1425 | 2816 (2861) | 0 (4) | 23 / 4 |
+| d open in place (target 400) | 1541 (91/87) | 1564 (100/100) | 1394 (100/96) | 2822 (2863) | 1 (12) | 24 / 4 |
+| d close | 1508 | 1457 | 1286 | 2822 (2863) | 1 (12) | 24 / 4 |
+| e one-title update (target 200) | 924 (100/93) | 937 (74/100) | 643 (47/60) | 2 (2863) | 4 (4) | 24 / 4 |
+| f pan, longest frame (target 50) | 17 | 17 | 17 | | | |
+
+Row e: the fetch is 567 to 833 ms of it, the parse 24 to 47, so the update is now almost all fetch, which is part D. Example, run 3 (the counts the same in every run): select 6 ms, settle 7, unfold 53, fold 12, open and close 13, update 11. Renders: 2-4 per select (was 18), 52 per unfold (61), 9 per fold (18), 17 per open and close (18), 2 per update (18).
 
 Nothing shows stale (step 9). Each kind of change after a live update with no reload, and the step that proves it:
 - a label: `e2e-live`, "ok label". A status mark: `e2e-live`, "ok flip", and `e2e-glance`, "ok follows".
@@ -199,6 +214,8 @@ Nothing shows stale (step 9). Each kind of change after a live update with no re
 - an agent at work: `e2e-agents-view`, "ok one lane", "ok idle" and "ok removal".
 - a problem: `e2e-live`, "ok broken spec".
 - a wire added and taken away: `e2e-edit`, "ok wires" (the wire drawn after the connect's update, gone after the undo's).
+
+Every end-to-end script but `e2e-extension` passed once on the lane head (4423082): live, edit, inferred, glance, wires, drift-marks, agents, agents-view, fold, nested, readable. They ran beside the budget runs on a busy machine. `e2e-fold` printed an unfold median of 1423 ms and `e2e-nested` a click to settled of 1485 ms, both under their 1500 limit but without room: those two still render the code block, see above.
 
 ## Results
 
