@@ -17,23 +17,22 @@ The owner on 2026-12-07, paraphrased: this grows into the next IDE, and it has t
 |---|---|---|
 | 19 next after accept | After an accept or a dismiss the next proposal of that concept is selected at the press and the view stays, the way a triage list works. Five presses of one key, or five clicks at one spot, settle five proposals | on `day-2` since 2026-12-08 (merge `d0c76ce`), not on `main`. Not right yet: the places jump when an accept makes the concept change shape (call 26). Note: [[next-proposal]] |
 | 20 docked details | The details panel gets room of its own at the right of a wide window, so a click selects, the panel shows it and the graph never moves. A narrow window keeps the sheet at the foot | go on 2026-12-07 (call 17). In work on the branch `details-dock` since 2026-12-08, cut from `day-2` with lane 22 on it. Before lane 15, which builds into the panel. It is the first panel of an editor-style layout. Note: [[details-dock]] |
-| 22 fast click, part C | React Flow 13 in place of 12. Parts A, B and D of the lane (the measure, the same objects, changes by id) are on `day-2` | built on the branch `flow-13` on 2026-12-08: 13.0.3, the same render counts and the same speed as 12, no box moved. Waits for its gate and a verifier, then merges as a merge of its own so it can be taken back alone. Note: [[fast-click]] |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after lane 20. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Handoff (2026-12-08, about 10:10 AM)
+### Handoff (2026-12-08, about 12:00 noon)
 
-- `day-2` is ahead of `main` and pushed. On it and not on `main`: the proposed [[0034-a-graph-first-ide-on-things-that-last]], lane 19, the first open jump fix, lane 21 (merge `f95142e`), the `e2e-fold` script fix (`1a4536a`), lane 23 (`b360c5e`) and lane 22 parts A, B and D (`f9df833`). `main` is where it was on 2026-12-07 and moves on the owner's word.
-- Gate on `f9df833`: 801 tests, every script green, the first night without a time bound failing: an unfold and an open on this repo's graph take about 70 ms where they took 1.4 s.
-- Part C of lane 22, React Flow 13.0.3, is built on the branch `flow-13` (head `d40cded`, with `day-2`'s code merged in). It measures the same as 12. Not gated by the orchestrator and not verified yet. Its held-back checks are with the run records of 2026-12-08.
+- `day-2` is ahead of `main` and pushed. On it and not on `main`: the proposed [[0034-a-graph-first-ide-on-things-that-last]], lane 19, the first open jump fix, lane 21 (merge `f95142e`), the `e2e-fold` script fix (`1a4536a`), lane 23 (`b360c5e`), lane 22 parts A, B and D (`f9df833`) and its part C, React Flow 13 (`1a61b90`). `main` is where it was on 2026-12-07 and moves on the owner's word.
+- Gate on `1a61b90`: 802 tests, every script green. A checkout that was on React Flow 12 needs `pnpm install` once after it takes `day-2`.
+- Lane 20, the docked panel, is built on the branch `details-dock` with `day-2` and React Flow 13 merged in (`a9cf842`). Gate on 12: 22 of 22, 814 tests. A verifier passed the promise (a click moves the view 0 px) and found one fault, a draft lost when the window crosses 900 px, which is being fixed. Calls 28 to 30 below came out of it.
 - Not run: `e2e-extension`.
 - ADR 0034 waits for the owner's yes. No lane builds on it before that.
 - The owner's yes to everything open, given on 2026-12-08 for the night, was used for call 26 only. Every other call below is as it was.
 
 Next, in order:
 
-1. Part C: gate `flow-13`, a fresh verifier with the held-back checks (the mouse, the keys, the wheel, pixels against 12), then merge into `day-2` or leave it on its branch with the numbers.
-2. Lane 20, the docked panel ([[details-dock]]), is in work on its branch, the note read again against the code at `269f0d4`. Whichever of part C and lane 20 merges second gets the other merged in first. Then lane 15.
-3. Delete the merged worktrees under `.wt` with their branches once nothing runs from there (`next-proposal`, `first-open-jump`, `steady-boxes`, `quiet-marks`, `accept-places`, `fold-flake`, `fast-click`, `fast-wire`, and the gate and verify checkouts). Run `e2e-extension` after VS Code has restarted.
+1. Lane 20: gate the fix on React Flow 13, run the verifier's draft check against it, merge into `day-2`.
+2. Lane 15 ([[thinking]]), which builds into the dock. Its part D asks a model and waits for the owner's yes.
+3. Delete the merged worktrees under `.wt` with their branches once nothing runs from there (`next-proposal`, `first-open-jump`, `steady-boxes`, `quiet-marks`, `accept-places`, `fold-flake`, `fast-click`, `fast-wire`, `flow-13`, and the gate and verify checkouts). Run `e2e-extension` after VS Code has restarted.
 
 Also open:
 
@@ -66,6 +65,9 @@ Calls 20 to 23 and 25 were answered with one yes by the owner on 2026-12-07, rea
 24. **Ten branches of the first night** (`blueprint-wires`, `brain-overhaul`, `drift-check`, `drift-marks`, `edit-polish`, `harness`, `live-graph`, `night-1`, `vault-notes`, `visual-edit`). Their work reached `main` in other commits and git cannot show that. The owner said yes to deleting them, and the delete was refused by the session's safety check because they are not merged. They are saved in one bundle file with the run records of 2026-12-07. Open: the owner runs the delete, or keeps them.
 26. Taken as yes on 2026-12-08 under the owner's yes to everything open that night, to be confirmed: places stay put through an accept (lane 23, on `day-2`, see the [[Devlog]]).
 27. **Places across a reload.** Since lane 23 an accept moves nothing sideways, but a fresh load packs the top level again by the size of each concept. After a few accepts a reload moved 53 of 68 boxes by up to 1058 px on a copy of this repo. Keeping them means storing places somewhere: in the browser per workspace (nothing in the repo, lost on another machine), or in a small file beside `/spec` (shared, shows in git, and the hard rule says such a file is YAML or markdown, not JSON). The other road is a first layout that orders concepts by something that does not change with their size, which moves today's first view once. Recommended: the browser first, it is one lane and takes nothing from the other roads.
+28. **From which width the dock.** Lane 20 docks the details from 900 px up, the number in its note. At 900 the dock leaves a canvas of 520 px, a clicked node at the edge stays cut because a click no longer moves the view, and with the legend open 180 px of graph are left. A verifier could read a node from about 1100. Recommended: dock from 1100, the sheet below. One number in `DOCK_TUNING` and one width in `tools/e2e-dock.mjs`.
+29. **A walk from the bar and the half rule.** A click on a count in the bar picks a node, and since lane 23 the view moves only when less than half of that node shows. So the second press on "concepts" at 1440 leaves the concept cut 38 px at the left and 44 at the top. The rule was made for the next proposal after an accept. Recommended: a pick from the bar, from Add intent and from `?focus=` brings the node in whole, and the half rule stays for triage.
+30. **A key between the canvas and the dock.** By keys the dock is reached with Enter on a node. Tab walks the nodes first, 11 stops on this repo. Editors use F6 to step from pane to pane. Recommended: F6 and Shift+F6, shown in the dock's empty state.
 
 ## Next, not started (each needs a go)
 

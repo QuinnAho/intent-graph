@@ -595,3 +595,22 @@ Part D measured the way from a file to the page before touching it. The server w
 - Two verifiers said "time ran out" after 20 and 33 minutes of an hour. An agent has no feeling for time. The third was told to read the clock before each check and did all seven.
 - Reading the diff before the verifier runs pays: the restart case went to the top of the held-back list from one line of the page's code, and it was the one fail.
 - Counts, not times, make a budget that holds on a busy machine. The budget run passed 20 times that night at 7 to 100 percent CPU.
+
+### 2026-12-08, about 12:00 noon  React Flow 13 on day-2, at the same speed
+
+**What happened.** Part C of lane 22 tried the upgrade from React Flow 12 to 13.0.3 on a branch of its own, with a rule set before the start: it stays only if every check is green, no render count goes up, no row is 20 percent slower and no box moves. Eight breaking changes touched the page: the library's store is split, node changes come as a changeset, a bare fit padding means px, light colour mode and the order of wires are kept by hand, and a move of the canvas starts only after a drag. The builder wrote the recipe from the migration guide first, then made the upgrade as one commit.
+
+**Why it matters.** Not for speed: parts A, B and D had already made the page fast, and 13 measures the same. It keeps the page on the version that gets fixes, and it was cheap to do while every interaction was under test.
+
+**Evidence.** `1a61b90` on `day-2`: `PASS all`, 802 tests, the render counts of 12 in 6 budget runs, 0 home boxes moved. A verifier put 13 and 12 side by side for 18 checks: the mouse, the wheel, the keys, the fit, draw order, pixels and touch are the same, with one difference. A Shift box select near the canvas edge pans the view on 13. The part promised no change in the hands, so `autoPanOnSelection` is off and a step in `e2e-edit` holds it. Tables in [[fast-click]].
+
+**Not verified.** A real pinch. The minimap, which is switched off. `e2e-extension`.
+
+**Left open.** A checkout on 12 needs `pnpm install` after it takes the merge. The orchestrator ran it in the main checkout, since the owner's graph is served from there. Taking 13 back is a revert of one merge.
+
+**Cost.** The builder on opus at high, 228k tokens in 78 minutes. The verifier on sonnet at medium, 174k in 60 minutes. The fix on sonnet at medium, 73k in 20 minutes.
+
+**Lessons.**
+
+- "Nothing changed" is checked best by running the same script against both versions and diffing numbers. The one difference was a default the migration guide does not list as breaking.
+- An agent's edit tool rewrote every line ending of a note for three real lines. A diff stat that shows hundreds of lines on a note is the sign: check it before a merge.

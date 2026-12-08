@@ -2,7 +2,7 @@
 lane: fast-click
 branch: fast-click
 worktree: .wt/fast-click
-status: parts A, B and D on day-2 since 2026-12-08 (merge f9df833), not on main. part C on the branch flow-13
+status: on day-2 since 2026-12-08, not on main. parts A, B and D with merge f9df833, part C with merge 1a61b90
 go: owner, 2026-12-07 (call 22 of the Board)
 ---
 # Lane 22: the fast click
@@ -359,7 +359,7 @@ Fix: the server makes a start id once per start, carried by every graph event an
 
 ## Results
 
-Parts A, B and D are on `day-2` since 2026-12-08 (merge `f9df833`). Part C is built on the branch `flow-13` and waits for its own gate and verifier.
+Parts A, B and D are on `day-2` since 2026-12-08 (merge `f9df833`). Part C followed the same day as a merge of its own (`1a61b90`), so it can be taken back alone: see "Part C: results" at the end.
 
 This repo's own graph, 2838 nodes, medians of `tools/e2e-speed.mjs`, before the lane and after parts A, B and D. The counts are the same on a busy and a quiet machine, the times are not.
 
@@ -433,3 +433,40 @@ Frames, kept with the run records and not in git. Seen by the orchestrator:
 - The code block after unfold, fold, unfold, zoomed until the titles read: **works**, wires end on pins. One symbol box lies over a file box, on the base too (see [[Known]]).
 
 Not verified: `e2e-extension` and the panel in VS Code with updates by id, a selected wire through a live update, touch, the growth of the server's memory over a long day.
+
+## Part C: results
+
+React Flow 13.0.3 (MIT) is in, on `day-2` since 2026-12-08 (merge `1a61b90`). It measures the same as 12: no gain, no loss.
+
+| What, on this repo's graph | 12 | 13 |
+|---|---|---|
+| A select | 18 ms, 2 to 4 node renders | 15 ms, 2 to 4 |
+| An unfold | 68 ms, 19 | 69 ms, 19 |
+| A fold | 43 ms, 1 | 43 ms, 1 |
+| An open in place | 53 ms, 5 | 48 ms, 5 |
+| One title changed on disk, the event to the label | 42 ms, 2 | 39 ms, 2 |
+| Home boxes that moved | | 0 |
+| The built page's main script | 1 946 773 bytes | 2 016 838 (3.6 percent more) |
+
+Gates: the branch head with the lane's code `d40cded` 21 of 21, 802 tests. With the box select fix `e27774e` 13 of 13. Merged into `day-2`, `1a61b90`, 6 of 6, 802 tests, its code equal to `e27774e` line for line.
+
+A fresh verifier ran 18 held-back checks with 13 and 12 side by side, 60 minutes by the clock:
+
+| Check | Verdict |
+|---|---|
+| A 300 px drag of the canvas, a click on it, wobbles of 1 to 6 px | the same |
+| 10 wheel steps, the zoom after each and the point under the mouse, the zoom limits | the same |
+| The first view and F at 1440, 700 and 480 on two graphs | 60 values, 0 differ |
+| Select by click and with Ctrl, a node drag, a drop into another concept, a wire drag and its line mid-drag | the same |
+| The three right-click menus, the arrows, Delete and Backspace on a declared node (nothing written), Tab over 8 stops | the same |
+| What is drawn over what, a selected wire, colour preference dark and light | the same |
+| 5 accepts by Enter, the view | 0 px on both |
+| The console | 0 warnings on both |
+| Touch: a finger drag, a tap | the same. A real pinch not proven |
+| **A Shift box select near the canvas edge** | **differed, fixed**: 13 pans the view by itself within about 40 px of the edge (165 px at 30 px from it), 12 did not. `autoPanOnSelection` is off now, and `e2e-edit` holds it: a box select at 15 px moves the view 0 px, a node drag there still pans |
+| Pixels, 11 pairs | the background dot grid sits 1 px off on 13, 0.10 to 0.13 percent of pixels, not visible by eye. Nothing else |
+| The minimap | not proven: it is switched off in tuning on both |
+
+Frames seen by the orchestrator: this repo with a concept unfolded and an intent selected, on 12 and on 13: **the same picture**.
+
+Taking it back: revert the merge `1a61b90`, then `pnpm install`.
