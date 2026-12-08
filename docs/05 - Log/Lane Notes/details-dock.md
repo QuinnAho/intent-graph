@@ -2,7 +2,7 @@
 lane: details-dock
 branch: details-dock
 worktree: .wt/details-dock
-status: go, starts after lanes 19 and 21. Lane 15 builds into the panel and comes after this one
+status: go, in work since 2026-12-08. Lane 15 builds into the panel and comes after this one
 go: owner, 2026-12-07 (call 17 of the Board, which settles call 10 too)
 ---
 # Lane 20: docked details
@@ -15,15 +15,17 @@ Call 10 is settled with it: a click only selects and shows details. The panel is
 
 ## What exists (read these, not the whole tree)
 
-Read on 2026-12-07 at `cafb1bb`. `W/` is `packages/webview/src/`. Read the builder notes of [[readable]], [[steady-boxes]] and [[next-proposal]] first.
+Read again on 2026-12-08 at `269f0d4`, after lanes 19, 21, 23 and 22. `W/` is `packages/webview/src/`. Read the builder notes of [[readable]], [[steady-boxes]] and [[next-proposal]] first. Line numbers move: search for the name when one is off.
 
-- **The panel** is `EditPanel` (`W/app/EditPanel.tsx:592`), mounted at `W/app/App.tsx:322` inside the canvas area, after `GraphCanvas`. It picks `CreateForm` (404), `InferredPanel` (502) or `NodeEditor` (178, with Save and Cancel at 303-308).
-- **Its place** is an inline style, `PANEL` (lines 24-43): `position: absolute`, 12 px from the top, right and foot, 380 px wide, over the canvas. Under 600 px of window width (`PANEL_TUNING.sheetBelowPx`, `W/graph/view-tuning.ts:223`) it is a sheet at the foot (`SHEET`, lines 46-52), at most half the height. No media query, the width is read on resize in `usePanelStyle`.
+- **The panel** is `EditPanel` (`W/app/EditPanel.tsx:644`), mounted at `W/app/App.tsx:382` inside the canvas area, after `GraphCanvas` (373) and before `Legend` (384). It picks `CreateForm` (418), `InferredPanel` (569) or `NodeEditor` (180). Since lane 21 the status line of a node with no check linked is words, not a mark (`data-no-check`, 341).
+- **Its place** is an inline style, `PANEL` (26): `position: absolute`, 12 px from the top, right and foot, 380 px wide, over the canvas. Under 600 px of window width (`PANEL_TUNING.sheetBelowPx`, `W/graph/view-tuning.ts:240`) it is a sheet at the foot (`SHEET`, 48), at most half the height. No media query, the width is read on resize in `usePanelStyle` (56).
 - **When it shows**: one selected spec node (`pickEditNode`, `W/app/edit-model.ts:9`) or a proposal. A code node or no selection gives no panel at all.
-- **What moves the view because of it**: `KeepInView` (`W/graph/GraphCanvas.tsx:99`) pans a selected node clear of the panel after `settleMs`. `KeepPickInView` (137) does it for a node the page picked. The pure rule is `W/graph/keep-in-view.ts`. `PageFitter` and `ApplyPickFit` (`W/graph/PickFit.tsx`) keep room at the right for the open legend through `legendCover` (`GraphCanvas.tsx:168`), which reads the window's width against `GLANCE_TUNING.narrowPx` (700).
-- **Closing**: Escape clears the selection and reverts a changed draft first (`EditPanel.tsx:126`), an X button, and a click on the empty canvas.
-- **Remembered state**: `localStorage` only, for example `intentgraph.legend.opened` (`W/store/ui-slice.ts:97-110`).
-- **Checks that depend on the panel's place**: `tools/e2e-edit.mjs` (629, 689, 721, 918), `tools/e2e-inferred.mjs` (242-256, 306, 416, 420, 437), `tools/e2e-glance.mjs` (417-458, 469-473), `tools/e2e-readable.mjs` (540-567, the sheet at 480 px), `tools/e2e-live.mjs:185`, `tools/e2e-fold.mjs:519-524`.
+- **What moves the view because of it**: `KeepInView` (`W/graph/GraphCanvas.tsx:101`) pans a selected node clear of the panel after `settleMs` (250). When the page itself picked the node it uses the half rule of lane 23 instead (`viewToShowPick`, line 130): no pan while at least half of the box shows (`PANEL_TUNING.pickShowShare`). `KeepPickInView` (141) does the same for the next proposal after an accept. The pure rules are in `W/graph/keep-in-view.ts`: `freeArea`, `viewToClearPanel`, `shareInside`, `viewToShowPick`. `PageFitter` (180) and `ApplyPickFit` (`W/graph/PickFit.tsx`) keep room at the right for the open legend through `legendCover` (`GraphCanvas.tsx:172`), which reads the window's width against `GLANCE_TUNING.narrowPx` (700).
+- **Closing**: Escape clears the selection and reverts a changed draft first (`EditPanel.tsx:145`), an X button, and a click on the empty canvas.
+- **Remembered state**: `localStorage` only, for example `intentgraph.legend.opened` (`W/store/ui-slice.ts:108`).
+- **Speed, since lane 22**: a select renders 2 to 4 node components and takes about 17 ms on this repo's graph, and `node tools/e2e-speed.mjs --budget` fails when a count goes over its limit. Node and wire components are wrapped in memo, the store keeps a node that did not change as the same object (`W/graph/same-objects.ts`), and panels that list nodes read them through `useGraphNodesBesidesSelection` (`W/store/selectors.ts`) so a select does not render them. The dock must keep to this: it reads the one selected node, not the whole list, and a change of the canvas's width must not hand React Flow new node objects.
+- **React Flow**: version 12 on `day-2`. A try of version 13 sits on the branch `flow-13` and may merge before or after this lane. It changes how `useStore` is called in `KeepInView`, `KeepPickInView` and `legendCover`. Build on what `day-2` has.
+- **Checks that depend on the panel's place**: `tools/e2e-edit.mjs`, `tools/e2e-inferred.mjs`, `tools/e2e-glance.mjs`, `tools/e2e-readable.mjs` (the sheet at 480 px), `tools/e2e-live.mjs`, `tools/e2e-fold.mjs`, `tools/e2e-nested.mjs` and `tools/e2e-speed.mjs`. Search each for "panel" and "sheet": the line numbers of the first read are gone.
 
 ## Scope
 
@@ -77,6 +79,7 @@ If the work needs a file outside this list, change it and name the file and the 
 ## Acceptance checks
 
 1. `node tools/verify.mjs all` ends with a `PASS all` line, and the test count is not lower than on the lane's base.
+1b. `node tools/e2e-speed.mjs --budget` passes three times with no limit raised: a select with the dock there renders no more than before.
 2. The new dock steps pass five times in a row. `e2e-edit`, `e2e-inferred`, `e2e-glance` and `e2e-readable` pass three times each. Every other end-to-end script passes once.
 3. No new dependency. An assert is removed only where this note changes the rule it checked, and a new one stands in its place.
 4. The numbers of step 11 are in the builder notes. The frames of step 17 exist.
