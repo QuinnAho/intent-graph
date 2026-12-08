@@ -13,13 +13,15 @@ import {
   type EdgeTypes,
   type FinalConnectionState,
   type Node,
-  type NodeChange,
+  NodeChangeset,
   type NodeTypes,
   type OnConnectStartParams,
   type OnNodesChange,
   type ReactFlowInstance,
+  useNodesStore,
+  useOptionsStore,
   useReactFlow,
-  useStore,
+  useViewportStore,
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
@@ -46,7 +48,7 @@ import { EDIT_TIMING, FIT_TUNING, KIND_COLORS, KIND_DEFAULT_COLOR, NEST_TUNING, 
 import { GLANCE_TUNING } from '../app/glance-tuning.js';
 import { FOLD_BOX_KIND } from './fold-model.js';
 import { ApplyPickFit } from './PickFit.js';
-import { isFitKey, nextFitKind, pageFit, shouldRefit, showsPartialHint, type Size } from './fit-model.js';
+import { isFitKey, nextFitKind, pageFit, rfPadding, shouldRefit, showsPartialHint, type Size } from './fit-model.js';
 import { InferredFoldNode } from './nodes/FoldRow.js';
 
 import { CodeModuleNode } from './nodes/CodeModuleNode.js';
@@ -100,8 +102,8 @@ const viewBlock = (n: Node): string => (n.type !== undefined && SPEC_KINDS.has(n
 // the box is read from the drawn node, which is the truth for a node inside a concept.
 function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }): null {
   const rf = useReactFlow();
-  const canvasWidth = useStore((s) => s.width);
-  const canvasHeight = useStore((s) => s.height);
+  const canvasWidth = useViewportStore((s) => s.width);
+  const canvasHeight = useViewportStore((s) => s.height);
   const node = props.nodeId ? props.nodes.find((n) => n.id === props.nodeId) : undefined;
   // the box moves when a live update lays the graph out again, so it is part of the trigger
   const moved = `${node?.position.x}|${node?.position.y}|${node?.width}|${node?.height}`;
@@ -141,8 +143,8 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
 function KeepPickInView(): null {
   const rf = useReactFlow();
   const pick = useUiStore((s) => s.viewPick);
-  const canvasWidth = useStore((s) => s.width);
-  const canvasHeight = useStore((s) => s.height);
+  const canvasWidth = useViewportStore((s) => s.width);
+  const canvasHeight = useViewportStore((s) => s.height);
   const seen = useRef(pick?.seq ?? 0);
   useEffect(() => {
     if (!pick || pick.seq === seen.current) return undefined;
@@ -166,7 +168,7 @@ function KeepPickInView(): null {
   return null;
 }
 
-const FIT_VIEW_OPTIONS = { padding: FIT_TUNING.padding, maxZoom: FIT_TUNING.maxZoom, minZoom: FIT_TUNING.minZoom };
+const FIT_VIEW_OPTIONS = { padding: rfPadding(FIT_TUNING.padding), maxZoom: FIT_TUNING.maxZoom, minZoom: FIT_TUNING.minZoom };
 
 // the legend lies over the canvas at the right. a fit leaves its width free, unless it takes the whole window.
 const legendCover = (canvasWidth: number): number => {
@@ -179,10 +181,13 @@ const legendCover = (canvasWidth: number): number => {
 // readable zoom; F fits everything, and F again goes back to the readable start.
 function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: boolean; moved: { current: boolean } }): null {
   const rf = useReactFlow();
-  const width = useStore((s) => s.width);
-  const height = useStore((s) => s.height);
-  const ready = useStore((s) => s.panZoom !== null && s.nodeLookup.size > 0);
-  const rfNodes = useStore((s) => s.nodes);
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
+  // react flow 13 splits its store, so ready reads two of them
+  const hasPanZoom = useOptionsStore((s) => s.panZoom !== null);
+  const hasNodes = useNodesStore((s) => s.nodeLookup.size > 0);
+  const ready = hasPanZoom && hasNodes;
+  const rfNodes = useNodesStore((s) => s.nodes);
   const last = useRef<Size | null>(null);
   const lastAt = useRef(0);
   const lastF = useRef<'all' | 'readable' | null>(null);
@@ -506,12 +511,12 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
 
   // only position changes of the held node are kept here, the rest go to the store as before
   const handleNodesChange = useCallback<OnNodesChange>(
-    (changes: NodeChange[]) => {
+    (changes: NodeChangeset) => {
       for (const c of changes) {
         if (c.type === 'position' && c.position && c.dragging) setDragAt({ id: c.id, position: c.position });
       }
-      const rest = changes.filter((c) => c.type !== 'position');
-      if (rest.length > 0) onNodesChange?.(rest);
+      const rest = changes.toArray().filter((c) => c.type !== 'position');
+      if (rest.length > 0) onNodesChange?.(new NodeChangeset(rest));
     },
     [onNodesChange],
   );
@@ -543,10 +548,12 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
     return () => window.removeEventListener('pointermove', onMove, true);
   }, [heldId, ends, boxAt, write]);
   const handleDragStop = useCallback(
-    (event: MouseEvent, node: Node): void => {
+    (event: globalThis.MouseEvent | TouchEvent, node: Node): void => {
       setDragAt(null);
       setDropBox(null);
-      const at = boxAt(event, node.id);
+      // react flow 13 hands the dom event, a touch has its point in changedTouches
+      const p = 'changedTouches' in event ? event.changedTouches[0] : event;
+      const at = p ? boxAt(p, node.id) : { box: null };
 
       const outcome = dropOutcome(ends, node.id, at.box);
       if (outcome.kind === 'refuse') refuseEdit(outcome.reason);
@@ -711,6 +718,8 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         nodes={stacked}
         edges={wires}
         zIndexMode="manual"
+        forceColorMode="light"
+        elevateEdgesOnSelect={false}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         fitView={false}

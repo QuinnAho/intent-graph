@@ -1,7 +1,7 @@
 // one wire for every edge kind: out pin (east) to in pin (west), coloured by kind,
 // dashed only for supersedes, no arrowheads. thicker on hover, and when an end is
 // selected or hovered.
-import { BaseEdge, useStore, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, useNodesStore, type EdgeProps } from '@xyflow/react';
 import { useContext, useState, useSyncExternalStore } from 'react';
 
 import { WIRE_COLORS, WIRE_DEFAULT_COLOR, WIRE_TUNING } from '../view-tuning.js';
@@ -24,7 +24,7 @@ export function WireEdge(props: EdgeProps): JSX.Element {
     return h === source || h === target;
   });
   // boolean result, so panning does not rerender every wire
-  const endSelected = useStore((s) => s.nodeLookup.get(source)?.selected === true || s.nodeLookup.get(target)?.selected === true);
+  const endSelected = useNodesStore((s) => s.nodeLookup.get(source)?.selected === true || s.nodeLookup.get(target)?.selected === true);
   const [hover, setHover] = useState(false);
   const lit = hover || selected === true || endSelected || endHovered;
   const { path } = wirePath(sourceX, sourceY, targetX, targetY, WIRE_TUNING);
