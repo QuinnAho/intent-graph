@@ -111,4 +111,44 @@ Runs on the lane head (`node tools/verify.mjs all`: PASS, 750 tests, base 742):
 
 ## Results
 
+- Built in one round, 45 minute box, on `day-2` since 2026-12-08 (merge `f95142e`). Not on `main`.
+- Gate at the lane's head: `PASS all`, 750 tests (base 742).
+- This repo draws 0 pending marks, was 22. The status is still on every node as `data-node-check-status`.
+
 ## Orchestrator's check
+
+Gate at `29cc6e1`, the CPU load beside every run. The machine stood at 52 to 100 percent all through, from programs outside the project.
+
+| Runs | Result |
+|---|---|
+| verify, `e2e-readable` 3 times, live, glance, inferred, edit, wires, drift-marks, agents, agents-view | 12 of 12, 750 tests |
+| `e2e-nested`, base and lane in turn, 3 each | base 2 of 3, lane 1 of 3. Every fail is the time bound alone (click to settled 1548 to 1635 ms, limit 1500), on both sides |
+| `e2e-fold`, base and lane in turn, 3 each | base 2 of 3, lane 1 of 3. One fail each on the unfold bound (1639 and 1554 ms, limit 1500). The lane's other fail is "Space on the row did not fold", which the builder's run on the base's source showed too |
+| verify on the merged head `f95142e` | `PASS all`, 750 tests. The merge added notes only to the lane's code |
+
+So the two scripts with a time bound fail about every second run on this machine tonight, on the base as on the lane. They are not this lane's. The fold flake has a probe of its own.
+
+A fresh verifier ran the 13 held-back checks on the real page: 10 pass, 1 measured, 1 fail, 1 left to the orchestrator.
+
+| Check | Verdict | Numbers |
+|---|---|---|
+| This repo | pass | 22 nodes, 0 marks, was 22 pending. The bar says "no checks linked yet" |
+| Verified, failed, drift, aligned, unclear, stale on the fixture | pass | text, colour, border, font and box equal to the base. Only the 2 pending marks of unlinked nodes are gone |
+| Linked and unlinked side by side | pass | the unlinked carry no mark. The bar still counts both kinds as pending |
+| The bar | pass | equal to the base in every state. Three clicks on pending walked to three nodes, each selected |
+| The panel | pass | "No check linked. Add a test to verified_by in its file to get verified or failing." and no mark |
+| The legend | pass | a "no mark" line, and pending says a check is linked |
+| Screen readers | measured | nodes have no label of their own on base or head. An unlinked node now says nothing about its status on the node. The panel's words are readable |
+| Node size | fail as written, accepted | 5 of 22 boxes are shorter (68.6 to 43.4, four from 43.4 to 32.2) because the title takes the mark's room and wraps on fewer lines. No x, y or width changed, no new overlap, `e2e-wires` passes. The layout still keeps the old room, so those five sit in a slot 11 to 25 px too tall |
+| The switch off | pass | 22 pending marks back, boxes and marks equal to the base, 0 differences |
+| A check linked while the page is open | pass | the mark appears with no reload, the other 4 nodes do not move |
+| Scope | pass | 10 files, all in the list. No dependency, nothing under `spec/` |
+| Changed asserts | pass | each one replaced, none dropped |
+
+Frames, kept with the run records of 2026-12-08 and not in git. Seen by the orchestrator:
+
+- This repo at the start, before and after: **works**. Every "pending" is gone, the titles use the room, nothing moved.
+- The fixture with a failing test and a stale drift verdict: **works**. Failed, verified, drift, aligned and unclear stand where they were. The intent with no check has no mark, the constraint whose check is missing keeps "pending".
+- The legend: **works**. "no mark: No check is linked. The bar and the panel say it in words."
+
+Left over, in [[Known]]: the slot of a node with no mark is still as tall as with one.
