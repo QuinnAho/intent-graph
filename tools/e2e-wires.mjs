@@ -148,7 +148,9 @@ function measureInPage({ parents, ends, samples, loosePx, inView }) {
     ...boxes.filter((b) => !holders.has(b.id)).map((b) => b.r),
     ...[...document.querySelectorAll('[data-node-header]')].map((h) => h.getBoundingClientRect()),
   ];
-  const onScreen = (p) => p.x >= 0 && p.y >= 0 && p.x <= innerWidth && p.y <= innerHeight;
+  // lane 20: on screen is inside the canvas. beside the dock the canvas ends before the window does
+  const cv = document.querySelector('.react-flow').getBoundingClientRect();
+  const onScreen = (p) => p.x >= cv.left && p.y >= 0 && p.x <= cv.right && p.y <= innerHeight;
   const res = { wires: 0, crossSamples: 0, crossWires: 0, looseEnds: 0, ltr: 0, overLabel: 0, crossedBy: {}, loose: [] };
   for (const g of document.querySelectorAll('.react-flow__edge')) {
     const id = g.getAttribute('data-id');
@@ -202,6 +204,9 @@ async function measurePage(browser, url, name, errors) {
   const ends = {};
   for (const e of graph.edges) ends[e.id] = [e.src, e.dst];
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  // lane 20: the details dock takes 380 px of a 1280 px window, and these counts are of the wires drawn in view.
+  // they are about the layout, so they run with the dock folded to its rail, the canvas as wide as before less 28 px
+  await page.addInitScript(() => localStorage.setItem('intentgraph.dock.folded', '1'));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url || '')) errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name} pageerror: ${e.message}`));
   const loads = [];

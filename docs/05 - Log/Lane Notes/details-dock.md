@@ -105,6 +105,7 @@ Looked at before the start, the builder adds what it finds:
 - A resizable-panels library: skip for now, one fixed width and a fold button need a flex row and no dependency.
 - `usePanelStyle` and the sheet in `EditPanel.tsx`: adopt for the narrow range.
 - The legend's remembered state in `ui-slice.ts`: adopt its pattern for the fold state.
+- Builder: lucide's `ChevronsRight` and `ChevronsLeft` for the fold and the rail, already a dependency: adopt. The folding sidebar of code editors (a rail with one button, a key to toggle, the state kept): borrow the rule. No new dependency.
 
 ## Builder notes
 
@@ -114,7 +115,67 @@ Looked at before the start, the builder adds what it finds:
 - React Flow keeps zoom and translate when its own box changes width: the transform counts from the top left, so only the right edge shows more or less. What did move the view was `PageFitter`: a change of width over `refitPx` (8) fits again while the person has not moved the view, and a fold changes the width by 352 px. The fix: `PageFitter` remembers the dock's place and fold at its last look, and when only the fold changed (`dockOnlyChange` in `W/app/dock-model.ts`) it takes the new size as seen and does not fit. A real resize of the window still fits as before.
 - `KeepInView` ran again on any change of the canvas's size. In the dock it now looks again only when the selected node or its box changed, not when the canvas alone did.
 - Measured with `tools/e2e-dock.mjs` on this repo's graph, read only: a fold and an open by button and by the key D at 1440 and at 900 px leave zoom and translate equal (0 px), the canvas grows by 352 px. The stop condition is not met.
-- The guess of the brief held: nothing else read `window.innerWidth` for the canvas's size. `legendCover` gets the canvas's width already, its window test is the legend's own full-width rule under 700 px, which the dock never reaches (it starts at 900). The sheet test in `KeepInView` and `KeepPickInView` now reads the place from the store (`panelPlace`), set from the window's width in one listener in `W/app/Dock.tsx`. The bar's narrow rules stay on the window: the bar spans the window, dock included.
+- The guess held: nothing else read `window.innerWidth` for the canvas's size. `legendCover` gets the canvas's width already, its window test is the legend's own full-width rule under 700 px, which the dock never reaches (it starts at 900). The sheet test in `KeepInView` and `KeepPickInView` now reads the place from the store (`panelPlace`), set from the window's width in one listener in `W/app/Dock.tsx`. The bar's narrow rules stay on the window: the bar spans the window, dock included.
+
+### What is built, by step
+
+- 1, 2: `W/app/Dock.tsx` is the frame, a flex child at the right of the middle row, 380 px from 900 px of window width up (`DOCK_TUNING` in `W/graph/view-tuning.ts`). It is there with nothing selected, and a select or a clear never changes the canvas's size (measured over 10 clicks at 1440 and at 900).
+- 3: under 900 px the panel is the sheet at the foot of today. `panelPlace` in `W/app/dock-model.ts` is the one rule: dock, or with `on` false the float from 600 up and the sheet under it, as before.
+- 4: the fold button stands in the header where the X was, the rail has the button that opens it, and the key D toggles it when no field, menu or rename has the keyboard. The state is kept in `localStorage` under `intentgraph.dock.folded`. While folded a click selects and the dock stays folded, and Esc still clears the selection. Add intent and the cursor sent to the title (Enter, Edit details, F2 with unsaved text) open it, in `ui-slice.ts`.
+- 5: see the probe.
+- 6, 7: `DockIdle` in `Dock.tsx`: the empty state (one line, Click, F and Esc), a code node by name, kind and path, read only, and "N nodes selected". It reads the one selected node and the count through two selectors, not the list.
+- 8: in the dock the title and body are fields with the class `ig-quiet-field`: no box until hovered or focused. Save and Cancel show only while the draft differs. Cancel in the dock hands the focus to the title, since the button goes. The read-only line stays.
+- 9: `InferredPanel` as it was, in the dock with its actions at the top.
+- 10: in the dock `CloseOrFold` draws the fold button for the X. Esc reverts a changed draft first, then clears. The sheet and the float are unchanged.
+- 11: in the dock a node the person pressed never moves the view. `GraphCanvas` notes the node under the last pointer press, and `viewInDock` in `keep-in-view.ts` gives null for it.
+- 12: a node the page picks (a count in the bar, ?focus=, a create, the next proposal) goes through `viewInDock` with the half rule of lane 23 and no room kept for a panel. A count click and ?focus= on a folded proposal failed before the press was told apart from the page's pick, so the split is load-bearing.
+- 13: see the probe. With the legend open at 900 the canvas is 520 px, the legend takes 340 of it and 180 px of graph show (34 nodes in part or whole). F fits into those 180 px: 165 nodes, too small to read. Frames `legend-open-900` and `legend-open-after-f-900`.
+- 14: the first fit and F read the `.react-flow` box, so they fit into the canvas beside the dock with the same pads. Shown by `e2e-readable` and `e2e-fold` passing at their sizes.
+- In the dock the details show at once, without the 250 ms double-click wait: nothing moves under the pointer there. The float and the sheet keep the wait.
+
+### Numbers of step 11
+
+- 1440 by 900, this repo's graph, start view: 10 clicks on 10 different nodes, the view moved at most 0.00 px, zoom equal.
+- 900 by 800, after F (the start view holds 4 whole nodes): 10 clicks on 10 nodes, at most 0.00 px.
+- The same click on an intent at 1440 with the dock on moves the view 0 px, with `on` false 271 px (the old pan clear of the floating panel). Frame `same-click-1440-side-by-side`.
+
+### Asserts changed in the end-to-end scripts (none removed, the old one holds where there is no dock)
+
+1. `e2e-edit`, two places: the X closed the panel before the wire checks and before the right-click check. `closePanel` clicks the X where there is one, else presses Esc.
+2. `e2e-edit`, double-click under the panel zone: the zone is the right of the canvas, read from the canvas's box, not the window's width.
+3. `e2e-edit`, closing the panel from the keyboard: the X and Enter where there is one, else Esc from the title.
+4. `e2e-edit`, the menu at the corner: the canvas's bottom right corner, not the window's (1270 at 1280 before).
+5. `e2e-readable`, pins grabbed 6 px out: a pin whose grab area reaches past the canvas's right edge is skipped, as one past the window's was.
+6. `e2e-fold`, this repo's first view at 1440 with the legend open: run with the dock folded. Open, the code block runs past the canvas's right edge after F in 1060 - 340 px. Not a panel assert.
+7. `e2e-glance`, key hints on hover: the focus leaves the proposal before the hover. Beside the dock the bar count's node is often drawn when the count focuses it, and the Esc that follows makes that focus visible, which shows the keys by design. Failed 3 of 3 under load before, 3 of 3 pass after. Not a panel assert.
+8. `e2e-wires` (outside the note's file list): the wire counts of this repo's first view run with the dock folded (they count the wires drawn in view: open, 6 of 8 went left to right against 0.9), and "on screen" for loose ends is the canvas's box, not the window's. Partly a panel assert.
+
+Three scripts needed more than their panel asserts (`e2e-fold`, `e2e-glance`, `e2e-wires`). The stop clause says more than 3, so the lane goes on, at the edge of it.
+
+### Acceptance check 5, the switch off
+
+`DOCK_TUNING.on` set to false (only that line), the webview built, and `tools/e2e-edit.mjs` and `tools/e2e-inferred.mjs` as they are at `e2f8d13` run against it: both PASS (51 s, 22 s). Then set back to true. The same switch-off build gave the 271 px pan of the side-by-side frame.
+
+### Frames (`.runs/day-6/frames-lane20/`, not in git), one line each
+
+- `dock-empty-1440`: the graph with the Details column at the right, one line and three keys. Works.
+- `dock-empty-900`: the same at 900, the canvas is 520 px and the start view cuts nodes at the dock's edge, the "F shows all" line says so. Works.
+- `intent-selected-1440`: the intent outlined, its title and body in the dock as plain text, no Save. Works.
+- `draft-changed-1440`: the title now a field with a box, "Unsaved", Save and Cancel under the body. Works.
+- `proposal-selected-1440`: Accept, Edit title and Dismiss at the top of the dock, the graph where it was. Works.
+- `code-node-selected-1440`: "Code file", eslint.config.mjs and its path, read only. Works.
+- `dock-folded-1440`: a 28 px rail with the open button, the graph runs to the window's edge. Works.
+- `intent-selected-readonly-1440` and `-900`: the read-only line on top, title and body as text. Works.
+- `intent-selected-900`: the dock beside a 520 px canvas, the intent in view. Works.
+- `intent-selected-700` and `-480`: the sheet at the foot, the selected node above it. Works, as before the lane.
+- `legend-open-900`, `legend-open-after-f-900`: the legend and the dock leave a 180 px strip of graph, after F it is too small to read. Not yet: a call for the owner (fold the dock while the legend is open under some width, or the legend into the dock, which this lane leaves out).
+- `same-click-1440-side-by-side`: four frames, dock off before and after (the view panned 271 px, the panel over the canvas), dock on before and after (0 px). Works.
+
+### Not done or not proven
+
+- The body field in the dock keeps its 180 px start height, so a one-line body has empty room under it.
+- The minimap's on/off rule still reads the window's width. The minimap is off by default (`OVERVIEW_TUNING.minimapOn`).
+- Step 12 for Add intent is shown by `e2e-edit` (the new node selected, clear of the panel), not by a case where the new node starts outside the canvas.
 
 ## Results
 

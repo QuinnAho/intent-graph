@@ -609,6 +609,9 @@ try {
   const hintId = (await graph()).nodes.find((n) => n.inferred)?.id;
   const hintNode = page.locator(`.react-flow__node[data-id="${hintId}"]`);
   await page.mouse.move(5, 790);
+  // lane 20: beside the dock the count's node can be drawn by the time the count focuses it, and a node with the keyboard
+  // focus shows its keys by design (Esc then makes the focus visible). this check is about the hover, so the focus leaves first
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
   const hiddenBefore = await hintNode.locator('[data-key-hint]').isVisible();
   await hintNode.hover({ position: { x: 30, y: 20 } });
   await page.waitForTimeout(150);
