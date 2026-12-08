@@ -720,6 +720,9 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         zIndexMode="manual"
         forceColorMode="light"
         elevateEdgesOnSelect={false}
+        // 13's default of 1 starts a move only once the pane is dragged. 12 started it on the press, and a press on
+        // the pane counts as the person moving the view (handleMoveStart), so a later resize does not fit again
+        paneDragThreshold={0}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         fitView={false}
