@@ -124,7 +124,9 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
         if (!inner || !width || !height) return;
         box = { x: inner.internals.positionAbsolute.x, y: inner.internals.positionAbsolute.y, width, height };
       }
-      const next = viewToClearPanel(box, view, { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
+      // lane 23: the next proposal the page picked after a press (lane 19) moves the view only when less than half of it shows
+      const rule = useUiStore.getState().pagePick === id ? viewToShowPick : viewToClearPanel;
+      const next = rule(box, view, { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
       if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
     }, PANEL_TUNING.settleMs);
     return () => window.clearTimeout(frame);
