@@ -818,9 +818,11 @@ async function acceptPlaces(browser, watch) {
   const openRow = async () => {
     await p.locator('[data-fold-row="concept-calculator"]').waitFor({ timeout: 30000 });
     await p.waitForTimeout(800);
-    if ((await proposals()) > 0) return;
-    await p.locator('[data-fold-row="concept-calculator"]').click();
-    await p.waitForFunction(() => document.querySelectorAll('.react-flow__node[data-id^="inferred:"]').length > 0, null, { timeout: 30000 }).catch(async () => fail('places: the row of the concept did not open'));
+    // the row says whether it is open, its proposals may stand below the window and not be drawn
+    const row = '[data-fold-row="concept-calculator"]';
+    if ((await p.locator(row).getAttribute('aria-expanded')) === 'true') return;
+    await p.locator(row).click();
+    await p.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-expanded') === 'true', row, { timeout: 30000 }).catch(async () => fail('places: the row of the concept did not open'));
     await p.waitForTimeout(800);
   };
   // boxes in both reads that stand more than 1 px apart
@@ -872,9 +874,14 @@ async function acceptPlaces(browser, watch) {
   await p.locator('.react-flow__node').first().waitFor({ timeout: 30000 });
   await p.waitForTimeout(800);
   await openRow();
+  // F so every box is drawn, a box outside the window is not (onlyRenderVisibleElements)
+  await p.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+  await p.keyboard.press('f');
+  await p.waitForTimeout(800);
   const fresh = await read();
   const off = differ(undone, fresh);
   const both = fresh.boxes.filter((x) => undone.boxes.some((y) => y.id === x.id)).length;
+  if (both !== undone.boxes.length) await fail(`places: after a reload ${both} of the ${undone.boxes.length} live boxes are drawn`);
   if (off.length) await fail(`places: after a reload ${off.length} of ${both} boxes differ from live: ${off.map((x) => x.id).join(', ')}`);
   await p.close();
   if (!(await stopServer(srv))) await fail('places server did not stop');

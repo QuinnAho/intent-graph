@@ -116,4 +116,11 @@ Looked at before the start, the builder adds what it finds:
 
 ## Results
 
+- Stopped at the time box with one open fault, below. The lane waits on its branch.
+- `e2e-readable` 3 of 3 with the new places step (CPU 100 percent beside each, another builder at work): per accept 8, 6, 7, 5, 7 boxes moved, all straight down from the new intent, the view and the concept's width equal, the undo 13 of 13 boxes back at 0 px, a reload 13 of 13 at the same places. An earlier version of the step read the reload at the start view, where boxes below the window are not drawn, and opened the row by its drawn proposals: it now reads the row's `aria-expanded` and presses F first.
+- Open fault, `e2e-nested` 0 of 1: "closing the foot cases left a node Infinity px off: intent-foot-long drawn only after". Its foot fixture puts 16 unwired intents in one concept. With ELK's packing they stood in several columns, now in one, so the concept is taller and the last intent stands below the window at the readable start, where the script records the closed places before it fits. Caused by this lane's change. The fix is the script's (fit before it records) or a cap on the one column, neither in this note's files or scope: the owner picks. This repo's own first view is unchanged (step 8).
+- `e2e-fold` 1 of 3: twice "Space on the row did not fold" right after the Tab walk, CPU 73 and 97 percent, the third run passed. The same line was seen as a focus flake in lane 19. Not shown to be this lane's or not.
+- Not run: `e2e-nested` runs 2 and 3, and `e2e-inferred`, `e2e-edit`, `e2e-wires`, `e2e-glance`, `e2e-live`, `e2e-drift-marks`, `e2e-agents`, `e2e-agents-view`. Not run either: the places step against the switch off, to see it fail.
+- Frames (not in git): `.runs/frames-lane23/base/` and `.runs/frames-lane23/lane/`, the start and after F at 1440 and 700 for this repo and the example, and `accept-0-before`, `accept-2`, `accept-4`, `accept-5` for step 12. Home boxes in `home-boxes-repo.tsv` and `home-boxes-example.tsv` in `base/` and `lane-on-base-env/` (the lane's layout of the base's graph).
+
 ## Orchestrator's check
