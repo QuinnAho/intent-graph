@@ -109,22 +109,27 @@ try {
   work = mkdtempSync(join(tmpdir(), 'intentgraph-live-'));
   cpSync(fixture, work, { recursive: true });
   const port = await freePort();
-  const log = createWriteStream(join(runDir, 'server.log'));
-  server = spawn(process.execPath, ['--import', 'tsx', cli, '--root', work, '--port', String(port), '--web', webDir], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
-  let buf = '';
-  server.stdout.on('data', (d) => {
-    log.write(d);
-    buf += d.toString();
-    const parts = buf.split(/\r?\n/);
-    buf = parts.pop();
-    for (const l of parts) {
-      lines.push(l);
-      const m = /tests started pid (\d+)/.exec(l);
-      if (m) testPids.add(Number(m[1]));
-      if (serveOnly) console.log(`  ${l}`);
-    }
-  });
-  server.stderr.on('data', (d) => log.write(d));
+  const log = createWriteStream(join(runDir, 'server.log'), { flags: 'a' });
+  // the same copy and port can be started again (step 5c)
+  const startServer = () => {
+    lines.length = 0;
+    server = spawn(process.execPath, ['--import', 'tsx', cli, '--root', work, '--port', String(port), '--web', webDir], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
+    let buf = '';
+    server.stdout.on('data', (d) => {
+      log.write(d);
+      buf += d.toString();
+      const parts = buf.split(/\r?\n/);
+      buf = parts.pop();
+      for (const l of parts) {
+        lines.push(l);
+        const m = /tests started pid (\d+)/.exec(l);
+        if (m) testPids.add(Number(m[1]));
+        if (serveOnly) console.log(`  ${l}`);
+      }
+    });
+    server.stderr.on('data', (d) => log.write(d));
+  };
+  startServer();
   const liveLine = await waitForLine(/^live: /, 60000);
   if (!liveLine) await fail(`server did not start, see ${join(runDir, 'server.log')}`);
   const url = liveLine.slice('live: '.length).trim();
@@ -243,6 +248,44 @@ try {
     await fail('problem did not clear or the node did not come back after the fix');
   }
   console.log(`ok broken spec (${secs()}s) - shown in ${problemMs} ms as "${problemText.slice(0, 90)}", cleared after the fix`);
+
+  // 5c lane 22 part d fix: a restarted server counts its versions from 1 again. with the page open, stop the
+  // server, change a title on disk, start it again on the same port and copy. the page must show the new
+  // title with no reload, a later change must show too, and the page's titles must equal graph.json then.
+  const RESTART_LIMIT_MS = 15000;
+  const titlesInPage = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.react-flow__node[data-id]')].map((n) => [n.getAttribute('data-id'), n.textContent ?? ''])));
+  const restartTitle = 'Adding two numbers gives the sum, after a restart';
+  const laterTitle = 'Adding two numbers gives the sum, after a restart and one more change';
+  const loadsRestart = loads;
+  const errorsBefore = errors.length;
+  const tRestart = Date.now();
+  if (!(await stopServer())) await fail(`server did not exit within ${STOP_LIMIT_MS} ms of stop (restart step)`);
+  editFile('spec/intents/adds-numbers.md', `title: ${newTitle}`, `title: ${restartTitle}`);
+  startServer();
+  if (!(await waitForLine(/^live: /, 60000))) await fail(`server did not start again, see ${join(runDir, 'server.log')}`);
+  try {
+    await page.waitForFunction((t) => document.querySelector('.react-flow__node[data-id="intent-adds-numbers"]')?.textContent?.includes(t), restartTitle, { timeout: RESTART_LIMIT_MS });
+  } catch {
+    await fail(`page kept the old title ${RESTART_LIMIT_MS} ms after a restart`);
+  }
+  const restartMs = Date.now() - tRestart;
+  // the page's event stream is refused while the server is down, the browser logs that
+  for (let i = errors.length - 1; i >= errorsBefore; i--) if (/ERR_CONNECTION_(REFUSED|RESET)|ERR_EMPTY_RESPONSE|ERR_INCOMPLETE_CHUNKED/.test(errors[i])) errors.splice(i, 1);
+  const tLater = Date.now();
+  editFile('spec/intents/adds-numbers.md', `title: ${restartTitle}`, `title: ${laterTitle}`);
+  try {
+    await page.waitForFunction((t) => document.querySelector('.react-flow__node[data-id="intent-adds-numbers"]')?.textContent?.includes(t), laterTitle, { timeout: RESTART_LIMIT_MS });
+  } catch {
+    await fail(`change after the restart did not show within ${RESTART_LIMIT_MS} ms`);
+  }
+  const laterMs = Date.now() - tLater;
+  if (loads !== loadsRestart) await fail('page reloaded around the restart');
+  // the page's node titles against graph.json fetched now
+  const whole = await (await fetch(`${url}graph.json`)).json();
+  const inPage = await titlesInPage();
+  const wrong = whole.nodes.filter((n) => typeof n.title === 'string' && n.title !== '' && inPage[n.id] !== undefined && !inPage[n.id].includes(n.title)).map((n) => n.id);
+  if (wrong.length) await fail(`page titles differ from graph.json after the restart: ${wrong.slice(0, 3).join(', ')}`);
+  console.log(`ok restart (${secs()}s) - new title in ${restartMs} ms after stop, next change in ${laterMs} ms, no reload, page titles equal graph.json`);
 
   // 6 focus a named node, its mark must be on screen
   const focusPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
