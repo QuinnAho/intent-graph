@@ -81,3 +81,13 @@ export function proposalTab(nodes: ReadonlyArray<Node>, id: string, back: boolea
   const next = list[at + 1];
   return next ? { kind: 'node', id: next.id } : null;
 }
+
+/**
+ * The top of the proposal sheet, px from the top of the canvas area. The notice strip sits under the
+ * canvas and takes its height while it shows, so a sheet anchored at the foot moved by the strip's
+ * height and by half of it again. The area and the strip together are the same with or without the
+ * strip, so the top taken from them stays put and the sheet gives up its foot to the strip instead
+ */
+export function sheetTopPx(areaHeight: number, stripHeight: number, share: number): number {
+  return Math.round((areaHeight + stripHeight) * (1 - share));
+}

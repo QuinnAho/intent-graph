@@ -3,7 +3,7 @@
 import type { Node } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
-import { nextInConcept, pressTooSoon, proposalTab, pruneSettling, settleFailedNotice, settleStep } from '../src/app/next-proposal-model.js';
+import { nextInConcept, pressTooSoon, proposalTab, pruneSettling, settleFailedNotice, settleStep, sheetTopPx } from '../src/app/next-proposal-model.js';
 import { inferredKey } from '../src/app/inferred-model.js';
 import { FOLD_BOX_ID } from '../src/graph/fold-model.js';
 
@@ -108,5 +108,14 @@ describe('proposalTab', () => {
     expect(proposalTab(oneColumn, 'inferred:p2', true)).toEqual({ kind: 'node', id: 'inferred:p1' });
     expect(proposalTab(oneColumn, 'inferred:p1', true)).toEqual({ kind: 'row', key: 'c' });
     expect(proposalTab(oneColumn, 'intent-x', false)).toBeNull();
+  });
+});
+
+describe('sheetTopPx', () => {
+  // canvas area 600 px with no strip, half the share: top at 300. a 86 px strip makes the area 514, the sum is the same
+  it('stays put whatever the strip takes', () => {
+    expect(sheetTopPx(600, 0, 0.5)).toBe(300);
+    expect(sheetTopPx(514, 86, 0.5)).toBe(300);
+    expect(sheetTopPx(550, 50, 0.5)).toBe(300);
   });
 });

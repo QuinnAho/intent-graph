@@ -5,7 +5,7 @@
 
 import type { Node } from '@xyflow/react';
 import { Equal, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react';
 
 import { getNodeIcon, type NodeKind } from '../graph/nodes/nodeIcons.js';
 import { DriftMark, RobotIcon, StatusMark, type CheckStatus, type DriftInfo } from '../graph/nodes/shared/nodeChrome.js';
@@ -20,6 +20,7 @@ import { useSettledId } from './use-settled-id.js';
 import { isDirty, isSaveKey, kindsProblem, pickEditNode, titleProblem, toggleKind, type Draft } from './edit-model.js';
 import { CREATE_TUNING } from './edit-tuning.js';
 import { PANEL_TUNING } from '../graph/view-tuning.js';
+import { sheetTopPx } from './next-proposal-model.js';
 
 const PANEL: CSSProperties = {
   position: 'absolute',
@@ -529,12 +530,33 @@ export function InferredActions(props: { id: string }): JSX.Element {
   );
 }
 
-// lane 19: in the sheet the proposal panel keeps its whole height, so its top and the buttons under it stay put
-const FIXED_SHEET: CSSProperties = { ...SHEET, height: SHEET.maxHeight };
+// lane 19: in the sheet the proposal panel keeps its top, so the buttons under it stay put. the top is taken from the canvas
+// area with the notice strip counted in (sheetTopPx), the foot gives way to the strip, and the text under the buttons scrolls
+const FIXED_SHEET: CSSProperties = { ...SHEET, maxHeight: 'none', overflowY: 'hidden' };
+const SHEET_SCROLL: CSSProperties = { display: 'flex', flexDirection: 'column', gap: '12px', flex: '1 1 auto', minHeight: 0, overflowY: 'auto' };
+const WIDE_SCROLL: CSSProperties = { display: 'contents' };
+
+// the sheet's top in px, kept up to date as the window or the strip changes
+function useSheetTop(on: boolean): [RefObject<HTMLElement>, number | null] {
+  const ref = useRef<HTMLElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    const area = ref.current?.parentElement;
+    if (!on || !area) return undefined;
+    const measure = (): void => setTop(sheetTopPx(area.clientHeight, document.querySelector('[data-notice-strip]')?.getBoundingClientRect().height ?? 0, PANEL_TUNING.sheetShare));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(area);
+    return () => watch.disconnect();
+  }, [on]);
+  return [ref, top];
+}
 
 // the panel of a proposal: what the model read, from where, and the three ways to settle it
 function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
   const panelStyle = usePanelStyle();
+  const sheet = panelStyle === SHEET;
+  const [panelRef, sheetTop] = useSheetTop(sheet);
   const { node, info } = props;
   const data = node.data as { label?: unknown; body?: unknown };
   const title = String(data.label ?? node.id);
@@ -545,7 +567,7 @@ function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
     if (escapeLayer({ menuOpen, renameOpen, createOpen: false, panelOpen: true, panelDirty: false }) === 'panel-close') clearSelection();
   });
   return (
-    <aside style={panelStyle === SHEET ? FIXED_SHEET : panelStyle} data-sheet={panelStyle === SHEET ? 'true' : 'false'} data-edit-panel={node.id} data-inferred-panel={info.proposal_id} aria-label="Inferred intent">
+    <aside ref={panelRef} style={sheet ? { ...FIXED_SHEET, ...(sheetTop === null ? {} : { top: `${sheetTop}px` }) } : panelStyle} data-sheet={sheet ? 'true' : 'false'} data-edit-panel={node.id} data-inferred-panel={info.proposal_id} aria-label="Inferred intent">
       <div style={HEADER}>
         <RobotIcon size={18} />
         <span style={{ fontWeight: 600 }}>Inferred intent</span>
@@ -554,6 +576,7 @@ function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
         </button>
       </div>
       <InferredActions id={node.id} />
+      <div style={sheet ? SHEET_SCROLL : WIDE_SCROLL} data-inferred-scroll="">
       <div style={ROW}>
         {inferredWords(info).map((w) => (
           <span key={w} style={WORD} data-panel-word={w}>
@@ -599,6 +622,7 @@ function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
             <li key={a}>{a}</li>
           ))}
         </ul>
+      </div>
       </div>
     </aside>
   );
