@@ -29,6 +29,7 @@ import { runLinkedTests, type TestRunHandle } from './test-runner.js';
 import { NO_ACTIVITY, activityKey, createActivityReader, type ActivitySnapshot } from './activity-reader.js';
 import { LIVE_TUNING, type LiveTuning } from './tuning.js';
 import { timing } from './timing.js';
+import { diffGraph, sentGraph, type SentGraph } from './graph-patch.js';
 
 export interface LiveServerOptions {
   readonly root: string;
@@ -134,7 +135,10 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   let infer: InferSnapshot = { proposals: null, settled: { dismissed: [], accepted: [] }, problem: null };
   let activity: ActivitySnapshot = NO_ACTIVITY;
   let graph: LiveGraph | null = null;
-  let graphText = '';
+  // the whole graph as text, made when a page asks for it, not on every change (lane 22 part d)
+  let graphText: string | null = null;
+  // what the last graph event said the graph is, so the next one can carry only what changed
+  let sent: SentGraph | null = null;
   let problems: LiveProblem[] = [];
   let testRun: TestRunHandle | null = null;
   let testsAgain = false;
@@ -170,9 +174,14 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     version += 1;
     graph['_live_version'] = version;
     const g = graph;
-    graphText = clock.span('stringify', () => JSON.stringify(g));
-    for (const c of clients) c.write(`event: graph\ndata: ${JSON.stringify({ version })}\n\n`);
-    clock.mark(`event v${version} to ${clients.size}`);
+    graphText = null;
+    const next = clock.span('diff', () => sentGraph(g, version));
+    const patch = diffGraph(sent, next, g, tuning.patchMaxItems ?? LIVE_TUNING.patchMaxItems);
+    sent = next;
+    // with a patch the page applies it by id, without one it fetches /graph.json as before
+    const data = JSON.stringify(patch ? { version, patch } : { version });
+    for (const c of clients) c.write(`event: graph\ndata: ${data}\n\n`);
+    if (clock.on) clock.mark(`event v${version} ${patch ? 'patch' : 'whole'} ${Buffer.byteLength(data)} bytes`);
   };
 
   // proposals nobody settled yet. an accepted one is hidden only while its intent is in the graph.
@@ -293,12 +302,13 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname === '/graph.json') {
+      const text = (graphText ??= graph === null ? '' : clock.span('stringify', () => JSON.stringify(graph)));
       if (clock.on) {
         clock.mark(`request v${version}`);
-        res.once('finish', () => clock.mark(`sent ${Buffer.byteLength(graphText)} bytes`));
+        res.once('finish', () => clock.mark(`sent ${Buffer.byteLength(text)} bytes`));
       }
       res.writeHead(200, { 'content-type': MIME['.json']!, 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
-      res.end(graphText);
+      res.end(text);
       return;
     }
     if (url.pathname === '/events') {
