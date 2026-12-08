@@ -1,0 +1,102 @@
+---
+lane: accept-places
+branch: accept-places
+worktree: .wt/accept-places
+status: go, beside lane 21 and before lane 22
+go: owner, 2026-12-08 (call 26 of the Board, under a yes to everything open that night, to be confirmed)
+---
+# Lane 23: places that stay put through an accept
+
+## The ask
+
+Call 26 of the Board, the recommended side. Lane 19 keeps the view still after an accept, but the boxes themselves jump: the first layout is worked out again after every accept and at some counts gives the concept another shape. With 8 proposals the concept went from 498 to 938 px wide on the second accept and back on the fourth, the intents changed columns, 10 boxes moved on every accept, and a pan rule then moved the view 528 px. Lane 18 made an unfold move only what it must. An accept needs the same.
+
+What a person should see after this lane: accept eight proposals one after the other, and each time the new intent takes its place, what stands under it moves down by one box, and nothing else moves.
+
+## What exists (read these, not the whole tree)
+
+Read on 2026-12-08 at `435a0db`. `W/` is `packages/webview/src/`. Read the builder notes of [[steady-boxes]] and the last twelve lines of the builder notes of [[next-proposal]] first.
+
+- **Keep or work out again** is one line: `applyGraphUpdate` in `W/transport/graph-json-loader.ts:181`, line 194: `merged.needsLayout || rowsMoved ? applyLayout(...) : parentsFirst(keepBoxPlace(...))`.
+- **`needsLayout`** is `!sameShape` (`W/transport/graph-merge.ts:14-20` and 42): the node count, the edge count, the set of node ids, and the edges by source, target and kind. An accept swaps a proposal's id for an intent's id, so the shape differs and the whole `applyLayout` runs.
+- **The first layout**: `applyLayout` (`graph-json-loader.ts:326`) calls `splitHome` (416) and `layoutBlock` (403) per block, which calls `layoutNested` (`W/graph/layout/nested.ts:43`) when the cache has nothing. ELK is called in `runLayout` (`W/graph/layout/index.ts:75`) with the options at lines 31-37, numbers from `LAYOUT_TUNING` (`W/graph/view-tuning.ts:179`): layered, direction RIGHT, 64 between nodes, 120 between layers, padding 30. No aspect ratio, wrapping or packing option is set by us.
+- **Where a new intent lands**: it is declared, so it is in band 0 (`bandOf`, `graph-json-loader.ts:337`). ELK places that band (`nested.ts:93-109`), above the fold row and the proposals. Its row and column are whatever ELK gives. No code of ours fixes them.
+- **Wires into the layout**: `hoistEdges` (`nested.ts:123`) hands wires to the level they order.
+- **The steady rule of lane 18**: `steadyLayout` (`W/graph/layout/steady.ts:55`) and `pushApart` (`W/graph/layout/push-apart.ts:36`), numbers in `STEADY_TUNING` (`view-tuning.ts:43-57`: gap 64, 24 rows a column, 64 between columns, 32 between rows). Home is the layout with every fold and intent closed, the only ELK run, cached. A box is never smaller than at home. Boxes that overlap give way down or right, never up or left. Proposals stand under the declared children. It covers a fold and an open, not a change of which nodes exist. `columnsOf` (`steady.ts:49`) packs unfolded proposals into columns by arithmetic.
+- **The pan**: `KeepInView` (`W/graph/GraphCanvas.tsx:98`) for a person's click, `KeepPickInView` (134) for a node the page picked. Both use `viewToClearPanel` (`W/graph/keep-in-view.ts:30`), which asks for the whole box inside `freeArea` (17) and centres it when it is not. Numbers in `PANEL_TUNING` (`view-tuning.ts:206`). A page pick is `viewPick`, set by `pickInView` (`W/store/ui-slice.ts:181`).
+- **Checks today**: `packages/webview/tests/keep-in-view.test.ts` (12-35 the rule, 39-58 pin the fourth accept to y -102), `steady-layout.test.ts`, `push-apart.test.ts`, `graph-json-loader.test.ts` (about 187). `viewProblem` (`tools/e2e-select-probe.mjs:86`) lets the view move only when the node did not stand clear, used in `e2e-readable.mjs:595`, `e2e-fold.mjs:513` and `e2e-inferred.mjs:341, 399, 413`. Node places across an accept are printed at `e2e-readable.mjs:608` and not bounded. No unit test covers places across an accept.
+
+## Scope
+
+Find the cause first:
+
+1. A probe on a copy of the example with 8 proposals in one concept, titles of 29 to 87 characters. For each of 5 accepts, log what ELK was handed at the concept's level (children, sizes, wires) and what it gave back, and the concept's box. Say which step makes the second column. The orchestrator's guess, to prove or refute with numbers before any change: children that no wire joins are separate components for ELK, and it packs separate components into rows and columns by an aspect ratio, so the shape flips as the count or the heights change. Write the finding in the builder notes. If the guess is wrong, say what it is.
+
+The rule:
+
+2. Adding one declared intent to a concept, or taking one away, moves only what must move. Its column keeps its x. The boxes under it in that column move by its height plus the gap. The concept grows or shrinks by that, and neighbours give way by the steady rule. No other box changes its column. The concept's width changes only when the new box is wider than its column.
+3. Live and fresh agree. After any number of accepts a reload gives the same places: 0 boxes differ by more than 1 px.
+4. An undo of an accept puts every box back where it stood before the accept, 0 px.
+5. The same holds for a dismiss (no declared box moves), an intent added by hand, and a spec file deleted on disk.
+6. Take the smallest change that gives 2 to 5. In order of preference: an ELK option at the concept's level, arithmetic of our own for the declared band in the shape of `columnsOf`, the layout's interactive mode fed with the places before. The last one cannot give step 3 by itself, so say so if it is all that works.
+
+The pan:
+
+7. A node the page picked pans the view only when less than half of its box shows in the free area. The share is a number in `PANEL_TUNING` (0.5). A person's own click keeps today's rule, the whole box.
+
+The first view:
+
+8. Print every home box of this repo and of the example (id, x, y, width, height) before and after, with no accept at all. If the fix moves home boxes, that is a change the owner has to see: say how many moved, the size of the largest concept before and after, and whether all 22 declared nodes of this repo still stand in the first view at 1440 by 900. Take frames before and after at the readable start and after F, at 1440 by 900 and 700 by 900.
+
+Checks:
+
+9. Unit tests for the rule: the second to the ninth child added one by one keep their columns, one taken away, an undo.
+10. A step in `tools/e2e-readable.mjs` with 8 proposals: 5 accepts by Enter. On each: the view 0 px, the zoom equal, 0 boxes change column, the concept's width equal, and every box that moved is one the rule lets move. Then a reload: 0 boxes differ. Write it as a function of its own near the end of the script.
+11. One switch in tuning gives back today's behaviour.
+12. Frames under `.runs/frames-lane23/`: the 8 proposals before the first accept, after the second, after the fourth and after the last, same view, at 1440 by 900. Beside them the same four on the lane's base.
+
+## Seams
+
+- Where a new declared box goes is one function. A later rule (by wire order, by a remembered place) replaces that function only.
+- The share of step 7 is one number. The docked panel of lane 20 takes the pan away at dock widths and leaves it for the sheet.
+
+## Files the builder may touch
+
+- `packages/webview/src/graph/layout/**`, `graph/keep-in-view.ts`, `graph/view-tuning.ts`, `graph/GraphCanvas.tsx` (`KeepPickInView` only)
+- `packages/webview/src/transport/graph-json-loader.ts`, `transport/graph-merge.ts`
+- `packages/webview/tests/**`
+- `tools/e2e-readable.mjs` (the new step), `tools/e2e-select-probe.mjs` (add only)
+- this note: the reuse record and the builder notes
+
+If the work needs a file outside this list, change it and name the file and the reason in the report. Lane 21 is being built at the same time and touches `graph/nodes/shared/nodeChrome.tsx`, `app/glance-model.ts`, `app/EditPanel.tsx`, `app/Legend.tsx`, one new line in `OVERVIEW_TUNING` of `view-tuning.ts` and the asserts on the pending mark in `e2e-readable.mjs`, `e2e-live.mjs` and `e2e-glance.mjs`: stay out of those. Do not touch `packages/skill/**`, `packages/extension/**`, `tools/verify.mjs` or anything under `spec/`.
+
+## Acceptance checks
+
+1. `node tools/verify.mjs all` ends with a `PASS all` line, and the test count is not lower than on the lane's base.
+2. `tools/e2e-readable.mjs`, `e2e-fold.mjs` and `e2e-nested.mjs` pass three times in a row each. Every other end-to-end script passes once.
+3. The numbers of steps 1, 2, 3, 4 and 8 are in the builder notes. The frames of steps 8 and 12 exist.
+4. No new dependency. An assert is removed only where this note changes the rule it checked, and a new one stands in its place.
+
+## Not in this lane
+
+- Remembering where a person dragged a box.
+- The docked panel (lane 20) and anything about speed (lane 22).
+- A new look for the first view. If the fix changes it, the frames go to the owner and the lane waits on its branch.
+
+## Stop clause
+
+Stop and report after 90 minutes, or if the gate cannot be made green in two tries. Stop and say so after step 1 if the cause is not in the layout of the concept's level. Stop with the numbers and frames of step 8 if more than 5 home boxes of this repo move with no accept, or if a declared node leaves the first view: the owner picks. A stop with numbers is a good result.
+
+## Reuse record
+
+Looked at before the start, the builder adds what it finds:
+
+- ELK's own options for separate components, model order and the interactive strategies (the layered reference on eclipse.dev): look these up first. An option is cheaper than code.
+- `columnsOf` and `pushApart` of lane 18: adopt for arithmetic of our own.
+- Blueprint and other node editors keep a node where it was put and never lay the graph out again by themselves: borrow the rule that an edit moves only what it must.
+
+## Builder notes
+
+## Results
+
+## Orchestrator's check
