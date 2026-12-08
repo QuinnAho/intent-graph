@@ -123,8 +123,43 @@ Looked at before the start, the builder adds what it finds:
 - React's `Profiler`: skip in the built page, it needs the profiling build of React. A counter is cheaper. Use it instead if it gives the same counts with less code.
 - `tools/e2e-select-probe.mjs` and the CPU load line of `tools/e2e-agents-view.mjs`: adopt for the clock and the load.
 - React Flow 13: depend on, in part C.
+- Part A: React's `Profiler` skipped (needs the profiling build), a ten-line counter used instead. The settle clock is a `MutationObserver`, the fetch and bytes come from the browser's resource timing, the parse from a wrapped `Response.json`, the graph event from a wrapped `EventSource`, all set up by the script before the page loads, so the page's own code is untouched. Adopted from the repo: `armSelectTimer` and `cpuLoad` of `e2e-select-probe.mjs`, the repo copy and the server of `e2e-fold.mjs`, the accept of `e2e-nested.mjs`.
 
 ## Builder notes
+
+### Part A
+
+What was built:
+- `packages/webview/src/graph/render-count.ts`: `countRender(kind, id)`, one line at the top of each of the 10 node components and `WireEdge`. Off it is one boolean read. Unit test in `packages/webview/tests/render-count.test.ts` (4 tests).
+- `tools/e2e-speed.mjs`: rows a to g on the example (the live-workspace fixture with 40 canned proposals) and on this repo as it was at `REPO_AT` (5e236d4, by `git archive`) with the main checkout's proposals report. `--budget` reads `TARGETS` and `LIMITS` at the top of the script. A count is the most renders in one action of the row. The limits are the numbers below.
+- The repo graph is pinned to a commit on purpose. A copy of the checkout grows with every change: adding one function to the script itself added one code node and one render to every count. Pinned, parts B to D measure the same graph as part A. Move `REPO_AT` only together with the limits.
+- On the repo no declared intent lists code, so row d accepts the proposal that cites the most code first, as `e2e-nested` does, and opens that intent. The repo server runs with `--write` for it.
+- On the example only 4 nodes can be selected, so row a goes round the list again until it has 10 clicks.
+
+The counter is honest, and it found the cause. On the repo a select draws 23 node elements at the end, yet 2838 ids render. The settle clock also records every node element added during the click: 2815 node elements are added and taken away again within the click, so every one of the 2838 rendered ids was drawn at some point and none was drawn without rendering. The whole code block (about 2815 code nodes, out of view) is mounted for a moment on every select, unfold, open and live update, then dropped again. The example shows the same thing at small size: 6 drawn, 6 code nodes that come and go, 18 renders over 12 ids (the drawn ones twice, the code ones once). Likely why, not proven: every node is a new object without its measured size, and React Flow draws a node it has not measured whatever the view, to measure it. Part B should look at this first, it is most of the 0.7 s.
+
+A count wobbled once, and that is fixed. In one run the second select on the example rendered 36, not 18. The server log showed why: at start the server runs the tests of linked files and sends a new version when they finish, 3 s after start on a quiet run and 8 s on a busy one. On the busy run that version landed inside the second click. Every row now first waits until the page holds the server's latest version and no `graph.json` pull is running, and every click records the graph events inside its window. `--budget` fails when one landed there, so a polluted count cannot pass as a click's.
+
+"Before", on the base 5e236d4 plus the counter, 3 runs (the first 3 of the 5 budget runs). Times are medians in ms, cpu is the load before and after the row in percent. The machine was busy from outside the project.
+
+Repo at 5e236d4 (66 proposals, 2838 nodes):
+
+| row | run 1 | run 2 | run 3 | node renders | wire renders | drawn nodes / wires |
+| --- | --- | --- | --- | --- | --- | --- |
+| a select (target 100) | 653 (cpu 57/57) | 719 (87/100) | 702 (83/91) | 2861 | 8 | 23 / 4 |
+| b settle after select | 1329 | 1454 | 1454 | | | |
+| c unfold spec-driven-loop, 16 (target 400) | 1283 (69/100) | 1449 (100/85) | 1417 (82/79) | 2879 | 8 | 25 / 4 |
+| c fold | 1293 | 1309 | 1351 | 2861 | 4 | 23 / 4 |
+| d open in place (target 400) | 1482 (63/55) | 1456 (84/100) | 1453 (76/100) | 2863 | 12 | 24 / 4 |
+| d close | 1316 | 1332 | 1462 | 2863 | 12 | 24 / 4 |
+| e one-title update (target 200) | 1722 (85/100) | 1512 (97/100) | 1655 (99/100) | 2863 | 4 | 24 / 4 |
+| f pan, longest frame (target 50) | 17, none over 50 (71/62) | 17 (100/100) | 17 (71/71) | | | |
+
+Row e on the repo: the fetch of `graph.json` takes 695 to 827 ms for 1,988,096 bytes, the parse 24 to 34 ms. Part D's condition (fetch and parse over 50 ms) holds already before part B.
+
+Example (calculator, 40 proposals), 3 runs: select 10 to 12 ms, settle 12 to 14, unfold 47 to 54, fold 14 to 15, open 13 to 16, close 12 to 15, update 9 to 12 (fetch 1 to 2, parse 1, 29,283 bytes), pan longest 17. Renders: 18 per select, fold, open, close and update, 61 per unfold, no wire drawn. Every target met on the example.
+
+What moved between runs and what did not: every count of every click was the same in all 5 budget runs. Times moved by up to about 15 percent with the load, and every repo time missed its target by 3 to 9 times. The pan never had a frame over 50 ms. Within a row the wire renders differ between clicks (4 or 8 on an unfold, 8 or 12 on an open), the same way in every run, so the limit is the most in one click.
 
 ## Results
 

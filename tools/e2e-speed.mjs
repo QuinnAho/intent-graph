@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // lane 22: how fast a click answers and how much draws again. usage: node tools/e2e-speed.mjs [--budget] [--no-build] [--only repo|example]
-// two graphs: a temp copy of this repo with the main checkout's proposals report, and the calculator example
+// two graphs: this repo as it was at REPO_AT (git archive) with the main checkout's proposals report, and the calculator example
 // (the live-workspace fixture with 40 canned proposals in its concept). on each, driven headless with real clicks:
 //   a select: pointer down on a node to the first frame that draws it selected, 10 different nodes
 //   b settle after that select: the page quiet (no DOM change for 150 ms, the 150 taken off)
@@ -34,20 +34,20 @@ const TARGETS = [
 ];
 const TIME_FAIL_TIMES = 3;
 const TIME_FAIL_BELOW_LOAD = 50;
-// count limits, the most renders in one action of the row. part A: the "before" numbers measured on the base (5e236d4).
+// count limits, the most renders in one action of the row. part A: the "before" numbers measured on the base (5e236d4), the repo graph pinned to REPO_AT.
 // on the repo a click mounts the whole code block for a moment, see the lane note, part A
 const LIMITS = [
-  { graph: 'repo', row: 'a', what: 'node renders per select', max: 2928 },
+  { graph: 'repo', row: 'a', what: 'node renders per select', max: 2861 },
   { graph: 'repo', row: 'a', what: 'wire renders per select', max: 8 },
-  { graph: 'repo', row: 'c', what: 'node renders per unfold', max: 2946 },
+  { graph: 'repo', row: 'c', what: 'node renders per unfold', max: 2879 },
   { graph: 'repo', row: 'c', what: 'wire renders per unfold', max: 8 },
-  { graph: 'repo', row: 'c', what: 'node renders per fold', max: 2928 },
+  { graph: 'repo', row: 'c', what: 'node renders per fold', max: 2861 },
   { graph: 'repo', row: 'c', what: 'wire renders per fold', max: 4 },
-  { graph: 'repo', row: 'd', what: 'node renders per open', max: 2930 },
+  { graph: 'repo', row: 'd', what: 'node renders per open', max: 2863 },
   { graph: 'repo', row: 'd', what: 'wire renders per open', max: 12 },
-  { graph: 'repo', row: 'd', what: 'node renders per close', max: 2930 },
+  { graph: 'repo', row: 'd', what: 'node renders per close', max: 2863 },
   { graph: 'repo', row: 'd', what: 'wire renders per close', max: 12 },
-  { graph: 'repo', row: 'e', what: 'node renders per update', max: 2930 },
+  { graph: 'repo', row: 'e', what: 'node renders per update', max: 2863 },
   { graph: 'repo', row: 'e', what: 'wire renders per update', max: 4 },
   { graph: 'example', row: 'a', what: 'node renders per select', max: 18 },
   { graph: 'example', row: 'a', what: 'wire renders per select', max: 0 },
@@ -76,6 +76,9 @@ const VIEW = { width: 1440, height: 900 };
 const STOP_LIMIT_MS = 10000;
 const IN_CONCEPT = 40;
 const NO_CONCEPT = 2;
+// the repo graph is this repo as it was at this commit, so a later part measures the same graph.
+// a copy of the checkout itself would grow with every change, and the counts with it
+const REPO_AT = '5e236d4';
 const SELECT_KINDS = ['intent', 'constraint', 'decision', 'code_module', 'code_symbol'];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -178,14 +181,23 @@ function pageHooks() {
   Response.prototype.json = async function speedJson() {
     const at = performance.now();
     const v = await json.call(this);
-    if (this.url.includes('graph.json')) window.__speedParse.push({ at, ms: performance.now() - at });
+    if (this.url.includes('graph.json')) { window.__speedParse.push({ at, ms: performance.now() - at }); window.__graphPulls -= 1; }
     return v;
+  };
+  // graph.json pulls still running, so the script can wait for the page to catch up with the server
+  window.__graphPulls = 0;
+  const pull = window.fetch;
+  window.fetch = function speedFetch(input, init) {
+    if (String(input?.url ?? input).includes('graph.json')) window.__graphPulls += 1;
+    return pull.call(this, input, init);
   };
   const Base = window.EventSource;
   window.EventSource = class extends Base {
     addEventListener(type, fn, opts) {
       if (type !== 'graph') return super.addEventListener(type, fn, opts);
       return super.addEventListener(type, (ev) => {
+        window.__graphEvents = (window.__graphEvents ?? 0) + 1;
+        window.__graphSeen = Math.max(window.__graphSeen ?? 0, Number(JSON.parse(ev.data).version) || 0);
         window.__onGraphEvent?.(performance.now());
         return fn.call(this, ev);
       }, opts);
@@ -194,7 +206,7 @@ function pageHooks() {
 }
 
 // in the page: counts on, from zero
-const countOn = (p) => p.evaluate(() => { window.__igRenders = {}; window.__igCountRenders = true; });
+const countOn = (p) => p.evaluate(() => { window.__igRenders = {}; window.__igCountRenders = true; window.__countFrom = { events: window.__graphEvents ?? 0, version: document.documentElement.dataset.graphVersion ?? '' }; });
 // in the page: counts off, and what was counted beside what is drawn now
 const countOff = (p) => p.evaluate(() => {
   window.__igCountRenders = false;
@@ -216,6 +228,9 @@ const countOff = (p) => p.evaluate(() => {
     renderedNotDrawn: [...nodeIds].filter((id) => !dn.has(id)).length,
     notDrawnIds: [...nodeIds].filter((id) => !dn.has(id)),
     cameAndWent: (window.__settle?.seen ?? []).length,
+    // a graph event or a new version inside the window would add renders that the action did not cause
+    graphEvents: (window.__graphEvents ?? 0) - (window.__countFrom?.events ?? 0),
+    versionFrom: window.__countFrom?.version, versionTo: document.documentElement.dataset.graphVersion ?? '',
     raw: all,
     drawnNotRendered: drawnNodes.filter((id) => !nodeIds.has(id)).length,
   };
@@ -315,7 +330,21 @@ async function measured(p, mode, act) {
   return { settle: r0(s.ms), ...c, ...(extra ?? {}) };
 }
 
-async function runGraph(name, url, work, pick) {
+// the server does work of its own after start (the tests of linked files) and sends a new version when done.
+// a version that lands inside a measured click adds renders the click did not cause, and when it lands
+// depends on the load, so every row waits until the page holds the server's latest version and is still
+async function serverQuiet(srv, p) {
+  const end = Date.now() + 120000;
+  const pending = () => srv.lines.findLastIndex((l) => l.startsWith('tests started')) > srv.lines.findLastIndex((l) => l.startsWith('tests done'));
+  while (pending() && Date.now() < end) await new Promise((r) => setTimeout(r, 200));
+  const latest = Math.max(0, ...srv.lines.map((l) => Number(/^(?:rebuild|tests done) v(d+)/.exec(l)?.[1] ?? 0)));
+  await p.waitForFunction((v) => (window.__graphSeen ?? 1) >= v && window.__graphPulls === 0, latest, { timeout: 60000 });
+  await settled(p);
+  await p.waitForTimeout(300);
+}
+
+async function runGraph(name, srv, work, pick) {
+  const url = srv.url;
   const out = { graph: name, rows: {} };
   const page = await browser.newPage({ viewport: VIEW });
   const errors = [];
@@ -326,6 +355,7 @@ async function runGraph(name, url, work, pick) {
   await page.waitForTimeout(800);
   await closeLegend(page);
   await home(page);
+  await serverQuiet(srv, page);
 
   // a and b: 10 different nodes, in id order, each drawn when its turn comes
   let la = load();
@@ -363,6 +393,7 @@ async function runGraph(name, url, work, pick) {
   console.log(`  honest ${name}: select ${honest.id} drew ${honest.drawnNodes} node elements at the end and ${honest.cameAndWent} more that came and went during the click, and rendered ${honest.nodes} node components over ${honest.nodeIds} ids (${honest.renderedNotDrawn} rendered and never drawn, ${honest.drawnNotRendered} drawn and not rendered)`);
   console.log(`row b ${name} - settle after select median ${median(selects.map((s) => s.settle))} ms, worst ${Math.max(...selects.map((s) => s.settle))} ms`);
   await home(page);
+  await serverQuiet(srv, page);
 
   // c: the biggest concept, unfold and fold, 5 times each
   la = load();
@@ -385,6 +416,7 @@ async function runGraph(name, url, work, pick) {
   out.rows.c = { load: [la, lb], key: big.key, count: big.count, unfolds, folds };
   console.log(`row c ${name} (${secs()}s) - ${big.key} (${big.count}) unfold median ${median(unfolds.map((s) => s.settle))} ms, fold median ${median(folds.map((s) => s.settle))} ms, click to settled, ${loadText(la, lb)}. renders unfold nodes ${spread(unfolds.map((s) => s.nodes))} wires ${spread(unfolds.map((s) => s.wires))}, fold nodes ${spread(folds.map((s) => s.nodes))} wires ${spread(folds.map((s) => s.wires))}, drawn open ${spread(unfolds.map((s) => s.drawnNodes))}, folded ${spread(folds.map((s) => s.drawnNodes))}`);
   await home(page);
+  await serverQuiet(srv, page);
 
   // d: an intent opens in place to list its code
   la = load();
@@ -406,6 +438,7 @@ async function runGraph(name, url, work, pick) {
   out.rows.d = { load: [la, lb], id: iid, opens, closes };
   console.log(`row d ${name} (${secs()}s) - ${iid} open median ${median(opens.map((s) => s.settle))} ms, close median ${median(closes.map((s) => s.settle))} ms, click to settled, ${loadText(la, lb)}. renders open nodes ${spread(opens.map((s) => s.nodes))} wires ${spread(opens.map((s) => s.wires))}, close nodes ${spread(closes.map((s) => s.nodes))} wires ${spread(closes.map((s) => s.wires))}`);
   await home(page);
+  await serverQuiet(srv, page);
 
   // e: one title changed on disk, the graph event to the label drawn
   la = load();
@@ -448,6 +481,7 @@ async function runGraph(name, url, work, pick) {
   out.rows.e = { load: [la, lb], id: target.id, updates };
   console.log(`row e ${name} (${secs()}s) - ${target.id} event to label median ${median(updates.map((s) => s.update))} ms, fetch ${median(updates.map((s) => s.fetch))} ms, parse ${median(updates.map((s) => s.parse))} ms, ${spread(updates.map((s) => s.bytes))} bytes, settle ${median(updates.map((s) => s.settle))} ms, ${loadText(la, lb)}. renders nodes ${spread(updates.map((s) => s.nodes))} wires ${spread(updates.map((s) => s.wires))}`);
   await home(page);
+  await serverQuiet(srv, page);
 
   // f: a pan of 600 px in 1 s
   la = load();
@@ -550,7 +584,7 @@ try {
       ...Array.from({ length: NO_CONCEPT }, (_, i) => row(`inf-l${i}`, `Loose proposal ${i + 1}`, { belongs_under: null })),
     ]);
     const srv = await startServer('server-example', work, false);
-    results.push(await runGraph('example', srv.url, work, {
+    results.push(await runGraph('example', srv, work, {
       // the intent with the most code that is drawn
       intentWithCode: async (p) => {
         const id = await p.evaluate(() => [...document.querySelectorAll('[data-nest-toggle]')].map((t) => ({ id: t.closest('.react-flow__node').getAttribute('data-id'), n: Number(t.getAttribute('data-nest-count')) })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))[0]?.id ?? null);
@@ -571,8 +605,14 @@ try {
     const reportPath = isAbsolute(named) ? named : join(mainRoot, named);
     const rwork = mkdtempSync(join(tmpdir(), 'intentgraph-speed-repo-'));
     works.push(rwork);
-    const skip = new Set(['node_modules', '.git', '.runs', '.wt', 'dist', '.turbo']);
-    cpSync(root, rwork, { recursive: true, filter: (src) => !skip.has(basename(src)) });
+    const tarFile = join(rwork, '..', `${basename(rwork)}.tar`);
+    works.push(tarFile);
+    const arch = spawnSync('git', ['archive', '--format=tar', '-o', tarFile, REPO_AT], { cwd: root, encoding: 'utf8' });
+    if (arch.status !== 0) await fail(`git archive ${REPO_AT} failed: ${arch.stderr}`);
+    // windows' own tar, a unix tar from git takes C: for a host
+    const tarExe = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe') : 'tar';
+    const untar = spawnSync(tarExe, ['-xf', tarFile, '-C', rwork], { encoding: 'utf8' });
+    if (untar.status !== 0) await fail(`tar of ${REPO_AT} failed: ${untar.stderr}`);
     mkdirSync(join(rwork, '.runs', 'infer', 'run-real'), { recursive: true });
     cpSync(reportPath, join(rwork, '.runs', 'infer', 'run-real', 'report.json'));
     writeFileSync(join(rwork, '.runs', 'infer', 'latest.json'), JSON.stringify({ result: 'PASS', seconds: 0, note: 'copied', report: '.runs/infer/run-real/report.json' }));
@@ -586,7 +626,7 @@ try {
         if (id) fileOf.set(id, `spec/${dir}/${f}`);
       }
     }
-    results.push(await runGraph('repo', rsrv.url, rwork, {
+    results.push(await runGraph('repo', rsrv, rwork, {
       intentWithCode: async (p) => {
         const id = await p.evaluate(() => [...document.querySelectorAll('[data-nest-toggle]')].map((t) => ({ id: t.closest('.react-flow__node').getAttribute('data-id'), n: Number(t.getAttribute('data-nest-count')) })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))[0]?.id ?? null);
         if (id) return id;
@@ -600,6 +640,7 @@ try {
         if (acc.status !== 201) await fail(`repo: accept of ${pick.id} answered ${acc.status}`);
         await p.locator(`${node(acc.body.id)} [data-nest-toggle]`).waitFor({ timeout: 60000 });
         await home(p);
+        await serverQuiet(rsrv, p);
         return acc.body.id;
       },
       // the first drawn intent, in id order, with a spec file
@@ -630,6 +671,12 @@ try {
       console.log(`  ${g.graph} ${lim.row} ${lim.what} ${n}, limit ${lim.max ?? 'none yet'}`);
       if (budget && (lim.max === null || n > lim.max)) bad.push(`${g.graph} ${lim.what} ${n} over limit ${lim.max}`);
     }
+  }
+  // a live update inside a measured click would add renders the click did not cause
+  for (const g of results) {
+    const { a, c, d } = g.rows;
+    const hit = [...a.selects, ...c.unfolds, ...c.folds, ...d.opens, ...d.closes].filter((x) => x.graphEvents > 0).length;
+    if (hit) { console.log(`  ${g.graph}: ${hit} click(s) had a live update inside the window`); if (budget) bad.push(`${g.graph} ${hit} click(s) had a live update inside the window, their counts are not the click's`); }
   }
   const note = `${results.map((g) => g.graph).join(' and ')}, ${budget ? `${bad.length} over budget` : 'measured, no budget'}, results in ${relative(root, runDir).split('\\').join('/')}`;
   if (bad.length) await fail(`${note}: ${bad.slice(0, 3).join(' | ')}`);

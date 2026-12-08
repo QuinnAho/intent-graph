@@ -28,8 +28,9 @@ result in `.runs/frames/latest.json`.
 
     node tools/e2e-speed.mjs [--budget] [--no-build] [--only repo|example]
 
-How fast a click answers and how much draws again (lane 22). On a copy of this repo with
-the main checkout's proposals report, and on the calculator example: a select (10 nodes),
+How fast a click answers and how much draws again (lane 22). On this repo as it was at
+`REPO_AT` (a pinned commit, so every part measures the same graph) with the main checkout's
+proposals report, and on the calculator example: a select (10 nodes),
 the settle after it, unfold and fold of the biggest concept, open and close of an intent in
 place, a one-title live update (with fetch, parse and bytes), and a 600 px pan. Times come from
 the page's clock, "settled" is no DOM change for 150 ms with the 150 taken off, and every row
