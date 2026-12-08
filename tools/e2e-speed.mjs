@@ -34,32 +34,35 @@ const TARGETS = [
 ];
 const TIME_FAIL_TIMES = 3;
 const TIME_FAIL_BELOW_LOAD = 50;
-// count limits, the most renders in one action of the row. part A: the "before" numbers measured on the base (5e236d4), the repo graph pinned to REPO_AT.
-// on the repo a click mounts the whole code block for a moment, see the lane note, part A
+// count limits, the most renders in one action of the row. part b, measured on the lane after part b, the repo graph pinned to REPO_AT.
+// the rule of the lane note (scope 10): a select renders the node selected, the one deselected and their wires, at most 6 node
+// components. a one-label update at most 3. an unfold, a fold, an open and a close the nodes whose place or data changed: on the
+// repo every code node moves when the spec block changes size, so those rows still render the code block, see the lane note, part b.
+// part a's numbers, for the record: select 2861, unfold 2879, fold 2861, open and close 2863, update 2863 on the repo
 const LIMITS = [
-  { graph: 'repo', row: 'a', what: 'node renders per select', max: 2861 },
-  { graph: 'repo', row: 'a', what: 'wire renders per select', max: 8 },
-  { graph: 'repo', row: 'c', what: 'node renders per unfold', max: 2879 },
-  { graph: 'repo', row: 'c', what: 'wire renders per unfold', max: 8 },
-  { graph: 'repo', row: 'c', what: 'node renders per fold', max: 2861 },
-  { graph: 'repo', row: 'c', what: 'wire renders per fold', max: 4 },
-  { graph: 'repo', row: 'd', what: 'node renders per open', max: 2863 },
-  { graph: 'repo', row: 'd', what: 'wire renders per open', max: 12 },
-  { graph: 'repo', row: 'd', what: 'node renders per close', max: 2863 },
-  { graph: 'repo', row: 'd', what: 'wire renders per close', max: 12 },
-  { graph: 'repo', row: 'e', what: 'node renders per update', max: 2863 },
+  { graph: 'repo', row: 'a', what: 'node renders per select', max: 6 },
+  { graph: 'repo', row: 'a', what: 'wire renders per select', max: 5 },
+  { graph: 'repo', row: 'c', what: 'node renders per unfold', max: 2834 },
+  { graph: 'repo', row: 'c', what: 'wire renders per unfold', max: 0 },
+  { graph: 'repo', row: 'c', what: 'node renders per fold', max: 2816 },
+  { graph: 'repo', row: 'c', what: 'wire renders per fold', max: 0 },
+  { graph: 'repo', row: 'd', what: 'node renders per open', max: 2822 },
+  { graph: 'repo', row: 'd', what: 'wire renders per open', max: 1 },
+  { graph: 'repo', row: 'd', what: 'node renders per close', max: 2822 },
+  { graph: 'repo', row: 'd', what: 'wire renders per close', max: 1 },
+  { graph: 'repo', row: 'e', what: 'node renders per update', max: 3 },
   { graph: 'repo', row: 'e', what: 'wire renders per update', max: 4 },
-  { graph: 'example', row: 'a', what: 'node renders per select', max: 18 },
+  { graph: 'example', row: 'a', what: 'node renders per select', max: 6 },
   { graph: 'example', row: 'a', what: 'wire renders per select', max: 0 },
-  { graph: 'example', row: 'c', what: 'node renders per unfold', max: 61 },
+  { graph: 'example', row: 'c', what: 'node renders per unfold', max: 52 },
   { graph: 'example', row: 'c', what: 'wire renders per unfold', max: 0 },
-  { graph: 'example', row: 'c', what: 'node renders per fold', max: 18 },
+  { graph: 'example', row: 'c', what: 'node renders per fold', max: 9 },
   { graph: 'example', row: 'c', what: 'wire renders per fold', max: 0 },
-  { graph: 'example', row: 'd', what: 'node renders per open', max: 18 },
+  { graph: 'example', row: 'd', what: 'node renders per open', max: 17 },
   { graph: 'example', row: 'd', what: 'wire renders per open', max: 0 },
-  { graph: 'example', row: 'd', what: 'node renders per close', max: 18 },
+  { graph: 'example', row: 'd', what: 'node renders per close', max: 17 },
   { graph: 'example', row: 'd', what: 'wire renders per close', max: 0 },
-  { graph: 'example', row: 'e', what: 'node renders per update', max: 18 },
+  { graph: 'example', row: 'e', what: 'node renders per update', max: 3 },
   { graph: 'example', row: 'e', what: 'wire renders per update', max: 0 },
 ];
 // how the rows run

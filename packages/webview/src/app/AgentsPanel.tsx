@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent as R
 
 import { AtWorkGlyph } from '../graph/nodes/shared/AtWorkMark.js';
 import { useAgentsStore } from '../store/agents.js';
-import { useGraphStore } from '../store/graph-slice.js';
+import { useGraphNodesBesidesSelection } from '../store/selectors.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { agentRows, emptyWords, type AgentRow } from './agents-model.js';
 import { clearPick, closeAgents, pickLane } from './agents-actions.js';
@@ -132,7 +132,7 @@ export function AgentsPanel(): JSX.Element | null {
   const pick = useAgentsStore((s) => s.pick);
   const emptyOpen = useAgentsStore((s) => s.emptyOpen);
   const now = useAgentsStore((s) => s.now);
-  const nodes = useGraphStore((s) => s.nodes);
+  const nodes = useGraphNodesBesidesSelection();
   const { rows, empty } = useMemo(() => agentRows(agents, nodes, now, AGENTS_TUNING.taskCutChars), [agents, nodes, now]);
   const listRef = useRef<HTMLUListElement>(null);
   const shown = open && agents.length > 0;

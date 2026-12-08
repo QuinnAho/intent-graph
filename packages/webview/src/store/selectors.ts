@@ -5,9 +5,26 @@
 
 import { useGraphStore, type GraphLoadStatus } from './graph-slice.js';
 import type { Edge, Node } from '@xyflow/react';
+import { useRef } from 'react';
+
+import { onlySelectionDiffers } from '../graph/same-objects.js';
 
 export function useGraphNodes(): ReadonlyArray<Node> {
   return useGraphStore((s) => s.nodes);
+}
+
+/**
+ * lane 22: the nodes for a reader that never looks at the selection (the bar, the legend, the panels).
+ * a click gives back the list it had, so such a reader does not draw again on a click.
+ */
+export function useGraphNodesBesidesSelection(): ReadonlyArray<Node> {
+  const kept = useRef<ReadonlyArray<Node> | null>(null);
+  return useGraphStore((s) => {
+    const prev = kept.current;
+    const out = prev !== null && onlySelectionDiffers(prev, s.nodes) ? prev : s.nodes;
+    kept.current = out;
+    return out;
+  });
 }
 
 export function useGraphEdges(): ReadonlyArray<Edge> {

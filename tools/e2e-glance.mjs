@@ -573,7 +573,7 @@ try {
   }
 
   // 5 the robot sits on every inferred thing and on no declared one, but for a verdict the judge gave
-  const robots = await page.evaluate(() => {
+  const readRobots = () => {
     const out = { inferredWithout: [], declaredWith: [], judgeDrift: {} };
     for (const n of document.querySelectorAll('.react-flow__node')) {
       const id = n.getAttribute('data-id');
@@ -591,7 +591,8 @@ try {
     out.robotTitle = document.querySelector('[data-inferred] [data-robot]')?.getAttribute('title') ?? '';
     out.sparkles = document.querySelectorAll('.lucide-sparkles').length;
     return out;
-  });
+  };
+  const robots = await page.evaluate(readRobots);
   const judged = Object.fromEntries(g0.nodes.filter((n) => n.drift && !n.inferred).map((n) => [n.id, n.drift.decided_by === 'judge']));
   if (robots.inferredWithout.length) await fail(`inferred without the robot: ${robots.inferredWithout.join(', ')}`);
   if (robots.declaredWith.length) await fail(`declared with the robot: ${robots.declaredWith.join(', ')}`);
@@ -629,6 +630,10 @@ try {
   while (!(after.ok && after.want.inferred === before.want.inferred - 1) && Date.now() < end1) { await page.waitForTimeout(150); after = await compare(); }
   if (after.want.inferred !== before.want.inferred - 1 || after.want.intent !== before.want.intent + 1 || !after.ok) await fail(`after accept: ${after.bad.join('; ')} inferred ${before.want.inferred}->${after.want.inferred}, intents ${before.want.intent}->${after.want.intent}`);
   console.log(`ok accept (${secs()}s) - inferred ${before.want.inferred}->${after.want.inferred}, intents ${before.want.intent}->${after.want.intent}`);
+  // lane 22: the robot follows the live update of the accept, nothing drawn before it stays as it was
+  const robotsAfter = await page.evaluate(readRobots);
+  if (robotsAfter.inferredWithout.length || robotsAfter.declaredWith.length) await fail(`robot after the accept: ${JSON.stringify(robotsAfter)}`);
+  console.log(`ok robot follows (${secs()}s) - after the accept still on every proposal drawn and on no declared node`);
 
   // 8 and a changed test
   const flip = join(work, 'tests', 'flip.test.ts');

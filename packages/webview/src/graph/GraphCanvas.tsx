@@ -24,7 +24,7 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 
 import { openNodeMenu, openPaneMenu, openWireMenu, renameNode } from '../app/direct-edit-actions.js';
 import { INFERRED_MENU_KIND, inferredOf } from '../app/inferred-model.js';
@@ -34,8 +34,9 @@ import { boxUnder, dropOutcome, endsOf, lightedBox, whyNotParent, type Box } fro
 import { useUiStore } from '../store/ui-slice.js';
 import { SPEC_KINDS } from '../transport/live-source.js';
 import { ContextMenu } from './ContextMenu.js';
-import { HoverNodeContext, PinContext } from './edges/wire-context.js';
+import { HoverNodeContext, hoverHolder, PinContext } from './edges/wire-context.js';
 import { planWires } from './edges/wire-plan.js';
+import { keepShallow, onlySelectionDiffers } from './same-objects.js';
 import { WireEdge } from './edges/WireEdge.js';
 import { viewToClearPanel } from './keep-in-view.js';
 import { dragHold } from './drag-hold.js';
@@ -71,17 +72,18 @@ type PaneMouseHandler = (event: MouseEvent) => void;
 // specific entry) means adding a new node kind only requires adding it
 // here and registering a sizer; sub-flow capability is implicit in the
 // parent-child relationship.
+// lane 22: every one wrapped in memo, so a node draws again only when its own props change
 const NODE_TYPES: NodeTypes = {
-  intent: IntentNode,
-  constraint: ConstraintNode,
-  rationale: RationaleNode,
-  decision: DecisionNode,
-  concept: ConceptNode,
-  code_module: CodeModuleNode,
-  code_symbol: CodeSymbolNode,
-  counterexample: CounterexampleNode,
-  task: TaskNode,
-  [FOLD_BOX_KIND]: InferredFoldNode,
+  intent: memo(IntentNode),
+  constraint: memo(ConstraintNode),
+  rationale: memo(RationaleNode),
+  decision: memo(DecisionNode),
+  concept: memo(ConceptNode),
+  code_module: memo(CodeModuleNode),
+  code_symbol: memo(CodeSymbolNode),
+  counterexample: memo(CounterexampleNode),
+  task: memo(TaskNode),
+  [FOLD_BOX_KIND]: memo(InferredFoldNode),
 };
 
 // spec nodes that can be dragged into another concept box. a concept box itself stays put,
@@ -89,7 +91,7 @@ const NODE_TYPES: NodeTypes = {
 const MOVABLE_KINDS: ReadonlySet<string> = new Set(['intent', 'constraint', 'decision']);
 
 // one wire component for every edge kind, colour and dash come from the kind
-const EDGE_TYPES: EdgeTypes = { wire: WireEdge };
+const EDGE_TYPES: EdgeTypes = { wire: memo(WireEdge) };
 
 // the layout puts spec nodes and code nodes in two blocks. a wire between blocks is counted, not drawn.
 const viewBlock = (n: Node): string => (n.type !== undefined && SPEC_KINDS.has(n.type) ? 'spec' : 'code');
@@ -447,24 +449,37 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
   const [dragAt, setDragAt] = useState<{ id: string; position: XYPosition } | null>(null);
   // the concept box a held node would land in, lit while it is over it
   const [dropBox, setDropBox] = useState<string | null>(null);
+  // lane 22: the nodes as the wire plan and the drop rules see them. a click changes only what is
+  // selected, which neither reads, so they keep the list they had and are not worked out again
+  const keptBase = useRef<ReadonlyArray<Node>>(nodes);
+  const base = useMemo(() => {
+    const out = onlySelectionDiffers(keptBase.current, nodes) ? keptBase.current : nodes;
+    keptBase.current = out;
+    return out;
+  }, [nodes]);
+  const baseShown = useMemo(() => base.filter((n) => n.hidden !== true), [base]);
   // folded proposals are not drawn, and neither is a wire that ends on one
   const shownNodes = useMemo(() => nodes.filter((n) => n.hidden !== true), [nodes]);
   const shownEdges = useMemo(() => {
-    const ids = new Set(shownNodes.map((n) => n.id));
+    const ids = new Set(baseShown.map((n) => n.id));
     return edges.filter((e) => ids.has(e.source) && ids.has(e.target));
-  }, [shownNodes, edges]);
-  const ends = useMemo(() => endsOf(nodes, edges), [nodes, edges]);
+  }, [baseShown, edges]);
+  const ends = useMemo(() => endsOf(base, edges), [base, edges]);
+  const boxes = useMemo(() => new Set(base.map((n) => n.parentId).filter((p): p is string => p !== undefined)), [base]);
   const rfRef = useRef<ReactFlowInstance | null>(null);
 
   // wires run under node bodies: boxes at the bottom, then wires, then the nodes in them
-  const plan = useMemo(() => planWires(shownNodes, shownEdges, viewBlock), [shownNodes, shownEdges]);
-  const wires = useMemo(
-    () => plan.wires.map((w) => ({ ...w, zIndex: WIRE_TUNING.zWire, selected: w.id === selectedWire })),
-    [plan, selectedWire],
-  );
+  const plan = useMemo(() => planWires(baseShown, shownEdges, viewBlock), [baseShown, shownEdges]);
+  // lane 22: a wire or node built again from the same parts stays the same object, so react flow keeps it as it is
+  const keptWires = useRef<ReadonlyArray<Edge>>([]);
+  const wires = useMemo(() => {
+    const out = keepShallow(keptWires.current, plan.wires.map((w) => ({ ...w, zIndex: WIRE_TUNING.zWire, selected: w.id === selectedWire })));
+    keptWires.current = out;
+    return out as Edge[];
+  }, [plan, selectedWire]);
+  const keptNodes = useRef<ReadonlyArray<Node>>([]);
   const stacked = useMemo(() => {
-    const boxes = new Set(nodes.map((n) => n.parentId).filter((p): p is string => p !== undefined));
-    return shownNodes.map((n) => {
+    const built = shownNodes.map((n) => {
       const out: Node = { ...n, zIndex: boxes.has(n.id) ? WIRE_TUNING.zBox : WIRE_TUNING.zNode };
       // a proposal is not a file yet, so it cannot be dragged into another concept
       const movable = n.type !== undefined && MOVABLE_KINDS.has(n.type) && inferredOf(n) === null;
@@ -481,7 +496,10 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       else if (connectFrom === n.id) out.className = 'ig-drop-from';
       return out;
     });
-  }, [nodes, shownNodes, dragAt, connectFrom, dropBox, ends]);
+    const kept = keepShallow(keptNodes.current, built);
+    keptNodes.current = kept;
+    return kept as Node[];
+  }, [shownNodes, boxes, dragAt, connectFrom, dropBox, ends]);
 
   // only position changes of the held node are kept here, the rest go to the store as before
   const handleNodesChange = useCallback<OnNodesChange>(
@@ -581,15 +599,15 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
     },
     [onPaneClick],
   );
-  const [hoverNode, setHoverNode] = useState<string | null>(null);
+  const [hoverNode] = useState(hoverHolder);
   const handleNodeEnter = useCallback<NodeMouseHandler>(
     (event, node) => {
-      setHoverNode(node.id);
+      hoverNode.set(node.id);
       onNodeMouseEnter?.(event, node);
     },
-    [onNodeMouseEnter],
+    [onNodeMouseEnter, hoverNode],
   );
-  const handleNodeLeave = useCallback<NodeMouseHandler>(() => setHoverNode(null), []);
+  const handleNodeLeave = useCallback<NodeMouseHandler>(() => hoverNode.set(null), [hoverNode]);
 
   // a double-click on a node never zooms. on a spec node's title it renames. on empty canvas it zooms as before.
   const wrapRef = useRef<HTMLDivElement>(null);

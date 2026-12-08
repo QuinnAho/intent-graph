@@ -169,6 +169,37 @@ The cause, confirmed in React Flow's own source (`@xyflow/system` 0.0.76 under `
 - So every node handed in as a new object is mounted, measured and dropped again, on or off screen. The guess of part A holds: the page gave every node a new object on every click (`stacked` spreads every node), and that is the 2815 code nodes that come and go.
 - `applyNodeChanges` keeps the object of every node it does not change (checked in `packages/webview/tests/same-objects.test.ts`), so the click itself was not the problem, the canvas was.
 
+What was built (`W/` is `packages/webview/src/`):
+- `W/graph/same-objects.ts`: `keepShallow` (the old object where the new one is built from the same parts), `keepEqual` (the old object where the new one is equal by value, the old list when nothing changed), `onlySelectionDiffers`. Unit tests in `packages/webview/tests/same-objects.test.ts` (10, run 5 times).
+- Step 5: `stacked` and `wires` in `W/graph/GraphCanvas.tsx` go through `keepShallow`, so a click hands React Flow two new node objects, not 2838.
+- Step 7: the canvas keeps a `base` node list that ignores selection. The wire plan, the drop rules (`ends`) and the box set are worked out from it, so a click works none of them out again and the pin table (a context every node reads) stays the same object.
+- Step 6: every node type and the wire are wrapped in `memo` in the type maps. The hover is a small holder (`hoverHolder` in `W/graph/edges/wire-context.ts`) a wire subscribes to with a boolean, so a hover no longer draws every wire. The bar, the legend, the problems and the agents panels read `useGraphNodesBesidesSelection` (`W/store/selectors.ts`), which gives back the list they had on a click.
+- Step 8 and step 4 in one place: `setGraph` in `W/store/graph-slice.ts` runs `keepEqual` on the nodes and the wires. Every new graph goes through it (a click, a fold, an open, a live update, the first load), so nothing in the loader or the layout changed.
+- Reuse: React Flow's own rules (memo, same objects) adopted, `applyNodeChanges` adopted as it was. `useShallow` of zustand skipped: the panels need "equal but for the selection", not shallow equal, and a shallow compare of 2838 items is what `onlySelectionDiffers` does anyway. `fast-deep-equal` and the like skipped: no new dependency in this part, and `deepEqual` here is 20 lines that treat a Set or a Map as changed, so a change inside one is never missed.
+
+What each step bought, the repo graph, select row (node renders per select, median ms on a busy machine):
+
+| step | node renders | wire renders | select median | settle |
+| --- | --- | --- | --- | --- |
+| base | 2861 | 8 | 743 | 1512 |
+| 5 same objects in the canvas | 2-4 | 5-10 | 29 | |
+| 7 the plan not worked out again | 2-4 | 5-10 | 19 | |
+| 6 memo, hover holder, panel selector | 2-4 | 0-5 | 17 | |
+| 8 the store keeps equal objects | 2-4 | 0-5 | 18 | 21 |
+
+A select renders 2 to 4 node components: the node selected and the one deselected, in some clicks twice (why twice was not looked into). The wire renders are 0 to 5 of the 4 drawn wires (which ones was not looked into).
+
+The live update after step 8: 2 node renders (the label's node, twice), was 2863, and 713 ms from the event to the label, of which the fetch is 624 (part D's condition holds). Unfold, fold, open and close still render about 2820 on the repo. Every code node there gets a new object by value, the likely reason being that the code block moves when the spec block changes size, so React Flow mounts them all to measure them. That fits the rule of step 10 (the nodes whose place changed), but it is most of the time left. Two ways on, neither done here: hand React Flow the size it measured (`measured`) with a node whose size did not change, so a moved node off screen stays unmounted, or have the layout keep the code block in place. The second is the layout lane's ground.
+
+Nothing shows stale (step 9). Each kind of change after a live update with no reload, and the step that proves it:
+- a label: `e2e-live`, "ok label". A status mark: `e2e-live`, "ok flip", and `e2e-glance`, "ok follows".
+- a drift mark: `e2e-drift-marks`, "ok changed report", "ok stale" and "ok removed".
+- the robot: `e2e-glance`, "ok robot follows", new in this part (the robot check again after the accept's update).
+- a fold count: `e2e-fold`, "ok live update", and `e2e-inferred`, "ok count in view".
+- an agent at work: `e2e-agents-view`, "ok one lane", "ok idle" and "ok removal".
+- a problem: `e2e-live`, "ok broken spec".
+- a wire added and taken away: `e2e-edit`, "ok wires" (the wire drawn after the connect's update, gone after the undo's).
+
 ## Results
 
 ## Orchestrator's check
