@@ -227,6 +227,26 @@ What was built:
 - `keepMoved` in `W/graph/same-objects.ts`, in place of `keepShallow` for the canvas's nodes. A node built from the same parts keeps its old object, as before (a size it carries is not counted as a difference). A node equal by value on every field but `position` gets a new object with the size react flow measured. Anything else (title, size, parent, look, a new node, a node not measured yet) gets no size, so react flow measures it again. Unit tests in `packages/webview/tests/same-objects.test.ts` (5 new, 15 in the file, run 5 times).
 - The size comes from react flow's own store, `getInternalNode(id).measured` through the instance the canvas already holds. The store's node objects stay as they are. Reuse: react flow's own `measured` contract adopted. The `dimensions` changes through `onNodesChange` skipped: a node whose size did not change sends none, so a map fed by them would miss sizes react flow already has.
 - The stale case, row s of `tools/e2e-speed.mjs` (repo graph): a spec node with a drawn wire is panned outside the window, its title changed on disk to one that wraps, and after the update it is brought back. Its box must have grown and each wire end must sit against its pin as before, within 1.5 flow units.
+- Found on the way: a spec node inside a concept keeps the height the layout gave it on a live update of the same shape (`mergeGraphUpdate`), so a title one line longer does not grow the box until the next layout. Row s therefore uses a title long enough to need the room, and failed loudly ("the new title did not grow the box") until it did. A title with ": " in it breaks the spec's frontmatter, so the probe title has none.
+- Why a moved node with a wrong size could not stay wrong in the window: react flow observes every mounted node and measures it on mount, so a stale size could only live on a node outside the window (its wire ends, the minimap). `keepMoved` hands a size only where nothing but the place changed.
+
+Row s on the repo, all 5 budget runs: constraint-event-log-projection-is-deterministic, height 62 to 116, its wire end 0 flow units off where it was against the pin.
+
+"After B, round 2", on the lane head, 3 runs (the first 3 of 5 budget runs, all 5 passed with the same counts). The end-to-end scripts ran beside them, so the machine was busier than for "after B". Repo at 5e236d4, medians in ms, cpu the load before and after:
+
+| row | run 1 | run 2 | run 3 | after B (median of 3) | node renders (after B) | wire renders | drawn nodes / wires |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| a select (target 100) | 18 (100/91) | 17 (68/63) | 19 (90/87) | 17 | 2-4 (2-4) | 0-5 | 23 / 4 |
+| c unfold (target 400) | 72 (66/96) | 71 (76/79) | 76 (100/94) | 1443 | 19 (2834) | 0 | 25 / 4 |
+| c fold | 51 | 47 | 50 | 1430 | 1 (2816) | 0 | 23 / 4 |
+| d open in place (target 400) | 64 (94/82) | 62 (40/87) | 68 (83/91) | 1541 | 5 (2822) | 1 | 24 / 4 |
+| d close | 67 | 58 | 59 | 1457 | 5 (2822) | 1 | 24 / 4 |
+| e one-title update (target 200) | 738 (88/70) | 694 (55/76) | 813 (73/96) | 924 | 2 (2) | 4 | 24 / 4 |
+| f pan, longest frame (target 50) | 17 | 17 | 17 | 17 | | | |
+
+Every target but row e is met on the repo now. Row e is the fetch of `graph.json` (594 to 720 ms of it), part D. Example, the same in all runs: unfold 43 to 50 ms and 45 renders (was 52), fold 2 (9), open and close 13 ms and 7 renders (17). The limits in `tools/e2e-speed.mjs` for unfold, fold, open and close are these counts plus 10 percent, rounded up: repo 21, 2, 6, 6, example 50, 3, 8, 8.
+
+`e2e-fold` prints an unfold median of 116 and 120 ms (was 1423), `e2e-nested` a click to settled median of 184 ms (was 1485), both against their limit of 1500.
 
 ## Results
 
