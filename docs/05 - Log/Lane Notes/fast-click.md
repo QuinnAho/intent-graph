@@ -161,6 +161,14 @@ Example (calculator, 40 proposals), 3 runs: select 10 to 12 ms, settle 12 to 14,
 
 What moved between runs and what did not: every count of every click was the same in all 5 budget runs. Times moved by up to about 15 percent with the load, and every repo time missed its target by 3 to 9 times. The pan never had a frame over 50 ms. Within a row the wire renders differ between clicks (4 or 8 on an unfold, 8 or 12 on an open), the same way in every run, so the limit is the most in one click.
 
+### Part B
+
+The cause, confirmed in React Flow's own source (`@xyflow/system` 0.0.76 under `@xyflow/react` 12.10.2, `adoptUserNodes` in `packages/system/src/utils/store.ts` and `getNodesInside` in `packages/system/src/utils/graph.ts`, read on the xyflow repo, the local copy under `node_modules` was not readable from the builder's shell):
+- `adoptUserNodes` keeps the internal node only when `checkEquality` is on (the store's `setNodes` turns it on) and the node handed in is the same object as last time (`userNode === internalNode.internals.userNode`). Otherwise it builds a new internal node: `measured` comes only from the object handed in, and the pin boxes (`handleBounds`) are carried over only when that object has `measured` itself. The page's nodes never carry `measured`, so a new object loses both.
+- The visible-node filter (`useVisibleNodeIds`, `getNodesInside(nodeLookup, view, transform, true)`) sets `forceInitialRender = !node.internals.handleBounds` and keeps such a node whatever the view, so it can be measured.
+- So every node handed in as a new object is mounted, measured and dropped again, on or off screen. The guess of part A holds: the page gave every node a new object on every click (`stacked` spreads every node), and that is the 2815 code nodes that come and go.
+- `applyNodeChanges` keeps the object of every node it does not change (checked in `packages/webview/tests/same-objects.test.ts`), so the click itself was not the problem, the canvas was.
+
 ## Results
 
 ## Orchestrator's check
