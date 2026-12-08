@@ -1,7 +1,8 @@
 // design numbers for the live server. change them here, not in code.
 export const LIVE_TUNING = {
-  // a lone save rebuilds after this quiet window
-  quietMs: 300,
+  // a lone save rebuilds after this quiet window. lane 22 part d: 300 was the largest piece of a one-title change once
+  // the rebuild got cheap (309 ms of 546 from the write to the label drawn), a save's events come within a few ms
+  quietMs: 100,
   // a burst (git checkout, format on save across files) waits for this window instead
   burstMs: 2000,
   // more pending files than this counts as a burst
@@ -34,6 +35,9 @@ export const LIVE_TUNING = {
   maxRequestBytes: 256 * 1024,
   // writes (save, create, parent) the server remembers so undo can take them back
   undoDepth: 20,
+  // lane 22 part d: a graph event carries the nodes and wires that changed when they are at most this many,
+  // more and the page fetches the whole graph.json. a one-title change is 1, an accept about 10
+  patchMaxItems: 500,
 } as const;
 
 export type LiveTuning = { readonly [K in keyof typeof LIVE_TUNING]: number };

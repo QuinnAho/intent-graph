@@ -248,6 +248,69 @@ Every target but row e is met on the repo now. Row e is the fetch of `graph.json
 
 `e2e-fold` prints an unfold median of 116 and 120 ms (was 1423), `e2e-nested` a click to settled median of 184 ms (was 1485), both against their limit of 1500.
 
+### Part D
+
+Measured first, the whole way from a change on disk to the page. The server prints a timing line per phase when started with `INTENTGRAPH_TIMING=1` (`packages/skill/src/live/timing.ts`, off by default, `build()` reports its phases through an optional `onPhase`). The page marks its phases in `window.__igLive` while `window.__igTiming` is set (`packages/webview/src/transport/live-timing.ts`, off it is one boolean check). The measure ran on this repo at `REPO_AT` copied the way `e2e-speed` copies it, 2838 nodes, 5 one-title changes on disk and 5 proposals accepted through the page's own api call. The machine was at 84 to 100 percent cpu from programs outside the project for every run.
+
+"Before D", median ms (range) of 5 runs each:
+
+| phase | one title on disk | one accept |
+| --- | --- | --- |
+| file write (or accept request) to watcher | 4 (3-5) | 16 (14-25) |
+| quiet window of the batcher (`quietMs`) | 309 (302-311) | 312 (310-324) |
+| read the spec | 48 (25-182) | 37 (29-141) |
+| list the code files | 966 (534-1198) | 626 (295-816) |
+| walk the code (read, tree-sitter, symbols) | 12321 (11281-13298) | 9337 (8073-10107) |
+| read the anchors | 84 (39-127) | 48 (20-90) |
+| compose the live graph | 135 (107-146) | 110 (104-131) |
+| turn it into text | 18 (17-23) | 19 (17-22) |
+| flush to the event sent, all of the above | 13209 (12051-14780) | 10059 (8701-11123) |
+| event to the page | 2 (1-3) | 2 (1-13) |
+| page asks for graph.json to the headers | 901 (755-1092) | 918 (562-1217) |
+| of that, the server answering once the request arrived | 16 (15-31) | 16 |
+| parse 1,986,048 bytes | 25 (22-147) | 32 (21-105) |
+| convert, merge and fold | 16 | 11 |
+| place | 3 (kept) | 126 (laid out) |
+| store, then to the label drawn | 9 + 61 | 7 + 45 |
+| event to drawn | 1136 (864-1185) | 1510 (782-2162) |
+| file write to drawn | 14699 (13225-16093) | 11558 (10845-13613) |
+
+What it says:
+- The guess holds and is larger than thought: every change walks all the code again, 8 to 13 s on a loaded machine, for a change that touched one spec file. That is the 15 to 17 s accept a verifier saw.
+- The 0.9 s "fetch" is not the server answering (16 ms) and not the bytes: the request reaches the server's handler about 0.9 s after the page sends it. The server's event loop is busy right after the rebuild. Not proven what with, a garbage collection after the walk is the likely one. It goes or stays with the walk, the next measure tells.
+- The page's own part after the bytes is about 110 ms on a title (parse, convert, merge, store, draw) and about 230 ms on an accept (the layout runs).
+
+What was cut, largest first, each measured again before the next:
+1. The walk. `packages/skill/src/live/graph-source.ts` keeps the spec side and the code side of the build apart: a spec change reads the spec and its anchors again and keeps the code, a code change keeps the spec and parses only the files whose bytes changed (a cache by path and content hash). `build()` in `packages/skill/src/build-graph.ts` is now three parts, `buildSpecPart`, `buildCodePart` (an optional cache) and `joinParts`, and gives what it gave before to every other caller. Proof: `packages/skill/tests/live-graph-source.test.ts`, fast-check, 25 runs of up to 5 batches of title, body, new, broken and deleted spec files and changed, new and deleted code files, each batch equal to `build()` from scratch node for node and edge for edge. A mutation (a code change not rebuilding the code) fails it. With the walk gone, the 0.9 s before the page's request reached the server went too: write to drawn 14699 ms became 546, event to drawn 1136 became 101.
+2. The fetch. The `graph` event carries what changed since the version before (`packages/skill/src/live/graph-patch.ts`): nodes and wires to put by id (a new one says which id it follows), ids to drop, the top-level fields that changed, and the base version. The server works it out against the last graph it sent, by id and by its text. The page (`packages/webview/src/transport/graph-patch.ts`, the live hook in `App.tsx`) applies it onto the graph it applied last and goes on through `applyGraphUpdate` as before. It fetches the whole `graph.json` on the first load, on a missed version, when its patch does not fit, and when the event has no patch: the server sends none when the items both graphs hold change order or more than `patchMaxItems` (500, `live/tuning.ts`) changed. `graph.json` is still served whole, made only when asked for. Wires now have ids from their kind and ends (`exportShape` in `compose.ts`), the builder's ulids were new on every parse and would have looked like every wire changed. Proof: `packages/skill/tests/live-graph-patch.test.ts`, fast-check, 25 runs of up to 5 batches of the changes above plus a wire added and taken away, a proposal coming and one accepted: after each batch the graph the page holds by patches equals the live graph composed fresh from a whole build, and more than 20 steps must go by patch. A mutation (a changed node not put in place) fails it. On the page `e2e-speed` row e reloads after its 5 updates by id and compares every node drawn before and after: text, data, aria-label and title attributes.
+3. Compose built the graph as text and parsed it back (`JSON.parse(toGraphJson(...))`). It builds the same objects straight now: 135 ms became about 45. A test holds it to what the round trip gave, edge ids aside.
+4. The quiet window of the batcher, `quietMs` in `live/tuning.ts`, 300 to 100. Once the rebuild got cheap it was the largest piece left, 309 of 546 ms from the write to the label drawn. A save's events come within a few ms of each other, the content hash gate still skips a save that ends with the same bytes, and a second rebuild now costs about 100 ms. Back to 300 is one edit.
+
+"After D", the same measure, 3 runs each, cpu 46 to 79 percent. Median ms (range):
+
+| phase | title before | title after | accept before | accept after |
+| --- | --- | --- | --- | --- |
+| write (or accept request) to watcher | 4 | 3 (2-5) | 16 | 20 (12-26) |
+| quiet window | 309 | 113 (101-115) | 312 | 113 (109-122) |
+| read the spec, the anchors | 48, 84 | 29, 18 | 37, 48 | 21, 19 |
+| list and walk the code | 966 + 12321 | not run | 626 + 9337 | not run |
+| compose | 135 | 42 (38-43) | 110 | 51 (45-55) |
+| diff (was: text) | 18 | 17 (14-20) | 19 | 18 (18-19) |
+| fetch and parse on the page (now: apply the patch) | 901 + 25 | 1 (1-2) | 918 + 32 | 2 |
+| convert, merge, place, store | 28 | 20 | 125 | 98 (the layout 86) |
+| store to drawn | 61 | 27 (14-43) | 45 | 28 (26-690) |
+| event to drawn | 1136 | 47 (35-63) | 1510 | 148 (124-788) |
+| write to drawn | 14699 | 272 (257-283) | 11558 | 431 (374-1018) |
+| bytes per update | 1,986,048 | 2,022 | 1,989,016 | 4,790 |
+
+Targets on this repo's graph, a one-title change: within 200 ms of the event, met (47). Within 500 ms of the file write, met (272). An accept also lands within both, but for one run in three where the page took 690 ms to draw after the store (the accept lays the graph out again, the code block moves and React Flow mounts it, see part B).
+
+Left over 50 ms: the quiet window (100, a wait on purpose), the layout of an accept on the page (86, ELK is not this lane's) and compose on an accept (51 at most). Not cut: the spec is read twice (the parse and the anchors, about 20 ms each), and the diff turns every node into text (17 ms).
+
+`tools/e2e-speed.mjs` row e now prints the write to the event (the server's side) and the write to the label beside the event to the label, the bytes per update (the event and any fetch), and checks the reload. `--budget` bounds the bytes of a one-title update at 3051 on the repo and 932 on the example (measured 2034 and 621, plus 50 percent), and prints the 500 ms write-to-label target. Three budget runs on the part's head, all passed: repo event to label 38 to 39 ms, write to event 238 to 260, write to label 279 to 296, 2034 bytes, 2 node and 1 wire renders per update (was 4 wires: the wire ids no longer change), 5 of 5 updates by patch, the reload drew the same 24 nodes the same way. Example: 8 to 15 ms, write to label 131 to 139, 621 bytes.
+
+Reuse: JSON Patch (RFC 6902, `fast-json-patch`) skipped, its operations go by array index and the page holds nodes by id, and it would be a new dependency. A list of puts and drops by id is 30 lines on each side. The parse cache of the builder (`parser/cache.ts`) was looked at and kept as it is, the cache here is one level up (what a file gave, not its tree).
+
 ## Results
 
 ## Orchestrator's check

@@ -34,6 +34,7 @@ import { inferredOf } from '../app/inferred-model.js';
 import { applyNest, nestFootPx, nestOf, nestShape } from '../graph/nest-model.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { mergeGraphUpdate } from './graph-merge.js';
+import { liveMark } from './live-timing.js';
 import { SPEC_KINDS } from './live-source.js';
 import { readProblems, useProblemsStore } from '../store/problems.js';
 import { readActivity, readAgents } from '../app/agents-model.js';
@@ -186,18 +187,22 @@ export async function loadGraphFromJson(opts: LoadGraphOptions = {}): Promise<vo
 export async function applyGraphUpdate(envelope: GraphJsonEnvelope): Promise<boolean> {
   if (envelope._format !== EXPECTED_FORMAT || envelope._version !== EXPECTED_VERSION) return false;
   const { nodes, edges } = envelopeToReactFlow(envelope);
+  liveMark('converted');
   useProblemsStore.getState().setProblems(readProblems(envelope));
   useUiStore.getState().setFolder(readFolder(envelope));
   const prev = useGraphStore.getState();
   // the merge compares what the server sent, so the root fold box is left out on both sides
   const merged = mergeGraphUpdate(withoutFoldBox(prev.nodes), prev.edges, nodes, edges);
   const folded = decorate(merged.nodes);
+  liveMark('merged');
   // a fold row that came or went changes a concept's size, so that needs a layout too. so does an open intent whose code changed.
   const rowsMoved = foldShape(prev.nodes) !== foldShape(folded) || nestShape(prev.nodes) !== nestShape(folded);
   // react flow wants a parent before its children, and the server lists them in its own order: a child first is drawn
   // at the place it would have with no concept for a frame, 470 px left of its place. the layout path sorts already
   const placed = merged.needsLayout || rowsMoved ? await applyLayout(folded, edges) : parentsFirst(keepBoxPlace(prev.nodes, folded));
+  liveMark(merged.needsLayout || rowsMoved ? 'laid out' : 'kept places');
   useGraphStore.getState().setGraph(placed, edges);
+  liveMark('stored');
   // lane 14: the lanes, after the nodes, so a kept pick reads the marks this update brought
   useAgentsStore.getState().setAgents(readAgents(envelope), placed);
   return true;
@@ -233,10 +238,13 @@ export async function refold(): Promise<void> {
 
 export async function fetchGraphJson(url: string): Promise<GraphJsonEnvelope> {
   const response = await fetch(url);
+  liveMark('fetched');
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} ${response.statusText}`);
   }
-  return (await response.json()) as GraphJsonEnvelope;
+  const envelope = (await response.json()) as GraphJsonEnvelope;
+  liveMark('parsed');
+  return envelope;
 }
 
 /**

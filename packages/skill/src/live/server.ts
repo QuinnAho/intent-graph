@@ -12,8 +12,9 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 
 import { watch, type FSWatcher } from 'chokidar';
 
-import { build, type BuildGraphResult } from '../build-graph.js';
-import { readSpecAnchors, type NodeAnchors } from '../parser/spec-md/anchors.js';
+import type { BuildGraphResult } from '../build-graph.js';
+import type { NodeAnchors } from '../parser/spec-md/anchors.js';
+import { GraphSource } from './graph-source.js';
 import { ChangeBatcher, ContentHashGate, isWatchedFile } from './change-gate.js';
 import { needsTestRun, type LinkedFiles, type TestReport } from './check-status.js';
 import { TOKEN_HEADER, acceptProposal, apiError, checkWriteRequest, createIntent, dismissProposal, loadForEdit, localDate, saveEdit, parentsOnDisk, setParent, withParentsFromDisk, type ApiReply, type EditTarget } from './edit-api.js';
@@ -27,6 +28,8 @@ import { composeLiveGraph, diffProblems, type LiveGraph, type LiveProblem } from
 import { runLinkedTests, type TestRunHandle } from './test-runner.js';
 import { NO_ACTIVITY, activityKey, createActivityReader, type ActivitySnapshot } from './activity-reader.js';
 import { LIVE_TUNING, type LiveTuning } from './tuning.js';
+import { timing } from './timing.js';
+import { diffGraph, sentGraph, type SentGraph } from './graph-patch.js';
 
 export interface LiveServerOptions {
   readonly root: string;
@@ -41,6 +44,8 @@ export interface LiveServerOptions {
   readonly write?: boolean;
   /** test seam for the created and updated dates */
   readonly today?: () => string;
+  /** lane 22 part d: timing lines in the log for each phase of an update, see timing.ts. off by default */
+  readonly timing?: boolean;
 }
 
 export interface LiveServer {
@@ -118,6 +123,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   if (write && host !== '127.0.0.1') throw new Error('--write only listens on 127.0.0.1');
   const token = write ? randomBytes(24).toString('hex') : null;
   const today = opts.today ?? (() => localDate(new Date()));
+  const clock = timing(opts.timing === true, log);
   let port = 0;
 
   let version = 0;
@@ -129,7 +135,10 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   let infer: InferSnapshot = { proposals: null, settled: { dismissed: [], accepted: [] }, problem: null };
   let activity: ActivitySnapshot = NO_ACTIVITY;
   let graph: LiveGraph | null = null;
-  let graphText = '';
+  // the whole graph as text, made when a page asks for it, not on every change (lane 22 part d)
+  let graphText: string | null = null;
+  // what the last graph event said the graph is, so the next one can carry only what changed
+  let sent: SentGraph | null = null;
   let problems: LiveProblem[] = [];
   let testRun: TestRunHandle | null = null;
   let testsAgain = false;
@@ -154,8 +163,9 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
         return null;
       }
     };
-    const marks = drift.pairs ? buildDriftMarks(drift.pairs, drift.writtenAtMs, realized, mtimeOf) : new Map();
-    graph = composeLiveGraph(result, anchors, report, root, { marks, problem: drift.problem }, { proposals: openNow(), problem: infer.problem }, { agents: activity.agents, lanes: activity.lanes, caseless: process.platform === 'win32' });
+    const marks = clock.span('marks', () => (drift.pairs ? buildDriftMarks(drift.pairs, drift.writtenAtMs, realized, mtimeOf) : new Map()));
+    const built = result;
+    graph = clock.span('compose', () => composeLiveGraph(built, anchors, report, root, { marks, problem: drift.problem }, { proposals: openNow(), problem: infer.problem }, { agents: activity.agents, lanes: activity.lanes, caseless: process.platform === 'win32' }));
     // one log line per new problem and per fixed file, not one per rebuild
     const changes = diffProblems(problems, graph.problems);
     for (const p of changes.added) log(`spec ${p.severity}: ${p.file}: ${p.message}`);
@@ -163,8 +173,15 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     problems = graph.problems;
     version += 1;
     graph['_live_version'] = version;
-    graphText = JSON.stringify(graph);
-    for (const c of clients) c.write(`event: graph\ndata: ${JSON.stringify({ version })}\n\n`);
+    const g = graph;
+    graphText = null;
+    const next = clock.span('diff', () => sentGraph(g, version));
+    const patch = diffGraph(sent, next, g, tuning.patchMaxItems ?? LIVE_TUNING.patchMaxItems);
+    sent = next;
+    // with a patch the page applies it by id, without one it fetches /graph.json as before
+    const data = JSON.stringify(patch ? { version, patch } : { version });
+    for (const c of clients) c.write(`event: graph\ndata: ${data}\n\n`);
+    if (clock.on) clock.mark(`event v${version} ${patch ? 'patch' : 'whole'} ${Buffer.byteLength(data)} bytes`);
   };
 
   // proposals nobody settled yet. an accepted one is hidden only while its intent is in the graph.
@@ -174,11 +191,14 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     infer = readInferSnapshot(root);
   };
 
-  const rebuild = (why: string): void => {
+  // lane 22 part d: a spec change reads the spec again and keeps the code, a code change parses the files that changed
+  const source = new GraphSource(root, (phase, ms) => clock.took(phase, ms));
+  const rebuild = (why: string, paths: ReadonlySet<string> | null): void => {
     const t0 = Date.now();
     try {
-      result = build({ repoRoot: root });
-      anchors = readSpecAnchors(join(root, 'spec'));
+      const next = source.update(paths);
+      result = next.result;
+      anchors = next.anchors;
     } catch (err) {
       // keep the last good graph, a half-saved file should not blank the page
       log(`rebuild failed (${why}): ${(err as Error).message}`);
@@ -219,7 +239,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   drift = readDriftSnapshot(root);
   let inferSeen = '';
   reloadInfer();
-  rebuild('start');
+  rebuild('start', null);
   linked = linkedFiles(anchors);
   runTests();
 
@@ -229,6 +249,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   // that ends with the same bytes is skipped
   const batcher = new ChangeBatcher(tuning, (queued) => {
     if (closed) return;
+    clock.mark(`flush ${queued.size}`);
     const paths = new Set<string>();
     for (const p of queued) {
       let content: Buffer | null = null;
@@ -241,7 +262,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     }
     if (paths.size === 0) return;
     const before = linked;
-    rebuild([...paths].slice(0, 3).join(', ') + (paths.size > 3 ? ` and ${paths.size - 3} more` : ''));
+    rebuild([...paths].slice(0, 3).join(', ') + (paths.size > 3 ? ` and ${paths.size - 3} more` : ''), paths);
     linked = linkedFiles(anchors);
     if (needsTestRun(paths, before, linked)) runTests();
   });
@@ -249,6 +270,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   const onFile = (p: string): void => {
     if (!isWatchedFile(rel(p))) return;
     if (ready) {
+      clock.mark(`watch ${rel(p)}`);
       batcher.add(rel(p));
       return;
     }
@@ -280,8 +302,13 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname === '/graph.json') {
+      const text = (graphText ??= graph === null ? '' : clock.span('stringify', () => JSON.stringify(graph)));
+      if (clock.on) {
+        clock.mark(`request v${version}`);
+        res.once('finish', () => clock.mark(`sent ${Buffer.byteLength(text)} bytes`));
+      }
       res.writeHead(200, { 'content-type': MIME['.json']!, 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
-      res.end(graphText);
+      res.end(text);
       return;
     }
     if (url.pathname === '/events') {
@@ -410,6 +437,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
       undoLog.push({ file, rel: reply.written, before, afterHash: hashSpecSource(readFileSync(file)), label, area });
     }
     if (reply.written) {
+      clock.mark(`api wrote ${reply.written}`);
       log(`${undoing ? 'undid' : 'wrote'} ${reply.written}`);
       if (reply.written.startsWith('.runs/')) {
         // the settled list is not watched, so read it again and redraw now

@@ -7,7 +7,8 @@
 //   c unfold the biggest concept and fold it again, click to settled, 5 times each
 //   d open an intent in place and close it, click to settled, 5 times each
 //   e a live update: one title changed on disk, from the graph event in the page to the label drawn, 5 times,
-//     with the fetch, the parse and the bytes of graph.json
+//     with the write to the event (the server's side), the bytes per update (the event and any fetch of graph.json),
+//     the fetch and the parse when there was one, then a reload that must draw the same nodes the same way
 //   f a pan: the canvas dragged 600 px in 1 s, frames over 50 ms and the longest frame
 //   s on the repo: a spec node retitled on disk while outside the window, brought back, its box grown and its wire ends on its pins
 //   g for a to e: node and wire component renders (packages/webview/src/graph/render-count.ts) beside what is drawn
@@ -31,6 +32,7 @@ const TARGETS = [
   { row: 'd', what: 'open median ms', ms: 400 },
   { row: 'd', what: 'close median ms', ms: 400 },
   { row: 'e', what: 'update median ms', ms: 200 },
+  { row: 'e', what: 'write to label median ms', ms: 500 },
   { row: 'f', what: 'longest frame ms', ms: 50 },
 ];
 const TIME_FAIL_TIMES = 3;
@@ -55,6 +57,8 @@ const LIMITS = [
   { graph: 'repo', row: 'd', what: 'wire renders per close', max: 1 },
   { graph: 'repo', row: 'e', what: 'node renders per update', max: 3 },
   { graph: 'repo', row: 'e', what: 'wire renders per update', max: 4 },
+  // part d: the bytes the page takes in for a one-title update, the graph event and any fetch. measured 2034 (621 on the example), plus 50 percent
+  { graph: 'repo', row: 'e', what: 'bytes per update', max: 3051 },
   { graph: 'example', row: 'a', what: 'node renders per select', max: 6 },
   { graph: 'example', row: 'a', what: 'wire renders per select', max: 0 },
   { graph: 'example', row: 'c', what: 'node renders per unfold', max: 50 },
@@ -67,6 +71,7 @@ const LIMITS = [
   { graph: 'example', row: 'd', what: 'wire renders per close', max: 0 },
   { graph: 'example', row: 'e', what: 'node renders per update', max: 3 },
   { graph: 'example', row: 'e', what: 'wire renders per update', max: 0 },
+  { graph: 'example', row: 'e', what: 'bytes per update', max: 932 },
 ];
 // how the rows run
 const QUIET_MS = 150;
@@ -204,6 +209,8 @@ function pageHooks() {
       return super.addEventListener(type, (ev) => {
         window.__graphEvents = (window.__graphEvents ?? 0) + 1;
         window.__graphSeen = Math.max(window.__graphSeen ?? 0, Number(JSON.parse(ev.data).version) || 0);
+        // row e: the bytes of the event itself, it carries what changed when the server sends a patch (part d)
+        window.__graphEventBytes = new TextEncoder().encode(ev.data).length;
         window.__onGraphEvent?.(performance.now());
         return fn.call(this, ev);
       }, opts);
@@ -469,23 +476,51 @@ async function runGraph(name, srv, work, pick) {
         performance.clearResourceTimings();
         requestAnimationFrame(tick);
       }, [target.id, title]);
+      // the wall clock of the write, the page's clock is put on the same one with its time origin
+      const writeAt = Date.now();
       writeFileSync(file, original.replace(/^title: .*$/m, `title: ${title}`));
       await page.waitForFunction(() => window.__labelAt !== undefined && window.__eventAt !== undefined, null, { timeout: 30000 });
-      return page.evaluate(() => {
+      return page.evaluate((w) => {
         const ev = window.__eventAt;
         const res = performance.getEntriesByType('resource').filter((r) => r.name.includes('graph.json') && r.startTime >= ev)[0];
         const parse = window.__speedParse.filter((x) => x.at >= ev)[0];
-        return { update: Math.round(window.__labelAt - ev), fetch: res ? Math.round(res.responseEnd - res.startTime) : -1, bytes: res ? res.decodedBodySize : -1, parse: parse ? Math.round(parse.ms) : -1 };
-      });
+        // no fetch is a patch applied by id (part d): its bytes are the event's, fetch and parse print -1
+        const fetched = res ? res.decodedBodySize : 0;
+        return {
+          update: Math.round(window.__labelAt - ev), server: Math.round(performance.timeOrigin + ev - w), whole: Math.round(performance.timeOrigin + window.__labelAt - w),
+          fetch: res ? Math.round(res.responseEnd - res.startTime) : -1, bytes: (window.__graphEventBytes ?? 0) + fetched, eventBytes: window.__graphEventBytes ?? 0, parse: parse ? Math.round(parse.ms) : -1,
+        };
+      }, writeAt);
     });
     updates.push(m);
     await page.waitForTimeout(300);
   }
+  // part d: after the updates by id a reload shows the same nodes, labels and marks. nodes drawn in both views compare,
+  // what a node shows is its text and the data, aria-label and title attributes inside it
+  const facts = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.react-flow__node')].map((el) => [
+    el.getAttribute('data-id'),
+    `${el.innerText}|${[el, ...el.querySelectorAll('*')].flatMap((x) => [...x.attributes].filter((a) => (a.name.startsWith('data-') && a.name !== 'data-id' && a.name !== 'data-testid') || a.name === 'aria-label' || a.name === 'title').map((a) => `${a.name}=${a.value}`)).sort().join(' ')}`,
+  ])));
+  stage = `${name} row e reload`;
+  await home(page);
+  const byId = await facts(page);
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(800);
+  await closeLegend(page);
+  await home(page);
+  await serverQuiet(srv, page);
+  const fresh = await facts(page);
+  const both = Object.keys(byId).filter((id) => id in fresh);
+  const differ = both.filter((id) => byId[id] !== fresh[id]);
+  console.log(`  reload ${name}: ${both.length} nodes drawn before and after the reload (${Object.keys(byId).length} before, ${Object.keys(fresh).length} after), ${differ.length} differ, updates by patch ${updates.filter((u) => u.fetch < 0).length} of ${updates.length}`);
+  if (!both.includes(target.id) || both.length < Math.min(10, Object.keys(byId).length)) await fail(`${name}: after the reload too few of the same nodes are drawn to compare (${both.length}), ${target.id} ${both.includes(target.id) ? 'among them' : 'not among them'}`);
+  if (differ.length) await fail(`${name}: after updates by id a reload shows ${differ.length} nodes differently, first ${differ[0]}: ${byId[differ[0]]} then ${fresh[differ[0]]}`);
   writeFileSync(file, original);
   await page.waitForFunction((id) => !document.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"] [data-node-title]`)?.textContent.includes('Speed probe'), target.id, { timeout: 30000 }).catch(() => {});
   lb = load();
   out.rows.e = { load: [la, lb], id: target.id, updates };
-  console.log(`row e ${name} (${secs()}s) - ${target.id} event to label median ${median(updates.map((s) => s.update))} ms, fetch ${median(updates.map((s) => s.fetch))} ms, parse ${median(updates.map((s) => s.parse))} ms, ${spread(updates.map((s) => s.bytes))} bytes, settle ${median(updates.map((s) => s.settle))} ms, ${loadText(la, lb)}. renders nodes ${spread(updates.map((s) => s.nodes))} wires ${spread(updates.map((s) => s.wires))}`);
+  console.log(`row e ${name} (${secs()}s) - ${target.id} event to label median ${median(updates.map((s) => s.update))} ms, write to event (the server) ${median(updates.map((s) => s.server))} ms, write to label ${median(updates.map((s) => s.whole))} ms, ${spread(updates.map((s) => s.bytes))} bytes per update (event ${spread(updates.map((s) => s.eventBytes))}), fetch ${median(updates.map((s) => s.fetch))} ms, parse ${median(updates.map((s) => s.parse))} ms, settle ${median(updates.map((s) => s.settle))} ms, ${loadText(la, lb)}. renders nodes ${spread(updates.map((s) => s.nodes))} wires ${spread(updates.map((s) => s.wires))}`);
   await home(page);
   await serverQuiet(srv, page);
 
@@ -632,6 +667,7 @@ function valuesOf(g) {
       'open median ms': [median(d.opens.map((s) => s.settle)), d.load],
       'close median ms': [median(d.closes.map((s) => s.settle)), d.load],
       'update median ms': [median(e.updates.map((s) => s.update)), e.load],
+      'write to label median ms': [median(e.updates.map((s) => s.whole)), e.load],
       'longest frame ms': [f.longest, f.load],
     },
     counts: {
@@ -647,6 +683,7 @@ function valuesOf(g) {
       'wire renders per close': most(d.closes, 'wires'),
       'node renders per update': most(e.updates, 'nodes'),
       'wire renders per update': most(e.updates, 'wires'),
+      'bytes per update': most(e.updates, 'bytes'),
     },
   };
 }
@@ -661,7 +698,7 @@ function table(g) {
     ['c fold', median(c.folds.map((s) => s.settle)), Math.max(...c.folds.map((s) => s.settle)), spread(c.folds.map((s) => s.nodes)), spread(c.folds.map((s) => s.wires)), spread(c.folds.map((s) => s.drawnNodes)), spread(c.folds.map((s) => s.drawnWires)), l(c)],
     ['d open', median(d.opens.map((s) => s.settle)), Math.max(...d.opens.map((s) => s.settle)), spread(d.opens.map((s) => s.nodes)), spread(d.opens.map((s) => s.wires)), spread(d.opens.map((s) => s.drawnNodes)), spread(d.opens.map((s) => s.drawnWires)), l(d)],
     ['d close', median(d.closes.map((s) => s.settle)), Math.max(...d.closes.map((s) => s.settle)), spread(d.closes.map((s) => s.nodes)), spread(d.closes.map((s) => s.wires)), spread(d.closes.map((s) => s.drawnNodes)), spread(d.closes.map((s) => s.drawnWires)), l(d)],
-    [`e update (fetch ${median(e.updates.map((s) => s.fetch))}, parse ${median(e.updates.map((s) => s.parse))}, ${spread(e.updates.map((s) => s.bytes))} B)`, median(e.updates.map((s) => s.update)), Math.max(...e.updates.map((s) => s.update)), spread(e.updates.map((s) => s.nodes)), spread(e.updates.map((s) => s.wires)), spread(e.updates.map((s) => s.drawnNodes)), spread(e.updates.map((s) => s.drawnWires)), l(e)],
+    [`e update (server ${median(e.updates.map((s) => s.server))}, write to label ${median(e.updates.map((s) => s.whole))}, ${spread(e.updates.map((s) => s.bytes))} B per update, fetch ${median(e.updates.map((s) => s.fetch))}, parse ${median(e.updates.map((s) => s.parse))})`, median(e.updates.map((s) => s.update)), Math.max(...e.updates.map((s) => s.update)), spread(e.updates.map((s) => s.nodes)), spread(e.updates.map((s) => s.wires)), spread(e.updates.map((s) => s.drawnNodes)), spread(e.updates.map((s) => s.drawnWires)), l(e)],
     [`f pan (${f.long} of ${f.frames} frames over ${LONG_FRAME_MS})`, '', f.longest, '', '', '', '', l(f)],
   ];
   return rows.map((r) => `| ${r.join(' | ')} |`).join('\n').replace(/\n/, `\n|${rows[0].map(() => ' --- ').join('|')}|\n`);
