@@ -194,12 +194,12 @@ try {
     await p.waitForTimeout(600);
     const a = await p.evaluate(layout);
     await p.mouse.move(0, 0);
-    await frame(p, `same-click-${pairLabel}-before`);
+    await frame(p, `same-click-1440-${pairLabel}-before`);
     await clickNode(p, id);
     await p.waitForTimeout(1200);
     const b = await p.evaluate(layout);
     await p.mouse.move(0, 0);
-    await frame(p, `same-click-${pairLabel}-after`);
+    await frame(p, `same-click-1440-${pairLabel}-after`);
     console.log(`ok pair ${pairLabel} (${secs()}s) - a click on ${id} moved the view ${moved(a, b).toFixed(1)} px, ${fmt(a.view)} to ${fmt(b.view)}`);
     await stopServer(srv);
     await finish(true, `pair ${pairLabel}, the view moved ${moved(a, b).toFixed(1)} px. frames in ${framesAt ?? runDir}`);
@@ -296,6 +296,25 @@ try {
     const f4 = await p.evaluate(layout);
     if (f4.dockState !== 'open' || moved(f0, f4) > SAME_PX) await fail(`at ${w} the rail button left the dock ${f4.dockState} and the view at ${fmt(f4.view)}`);
     console.log(`ok fold ${w} (${secs()}s) - button and ${FOLD_KEY} fold and open, the canvas grows by ${Math.round(f1.canvas.width - f0.canvas.width)} px, zoom and translate stay`);
+
+    // step 13: at 900 with the legend open, what of the graph shows beside it, before and after F
+    if (w === 900) {
+      await p.locator('[data-legend-button]').click();
+      await p.locator('[data-legend]').waitFor({ timeout: 3000 });
+      await p.waitForTimeout(300);
+      const seen = () => p.evaluate(() => { const l = document.querySelector('[data-legend]').getBoundingClientRect(); const c = document.querySelector('.react-flow').getBoundingClientRect(); const ids = [...document.querySelectorAll('.react-flow__node')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > c.left && r.left < l.left && r.bottom > c.top && r.top < c.bottom; }); return { free: Math.round(l.left - c.left), legend: Math.round(l.width), nodes: ids.length, titles: ids.filter((e) => e.matches('.react-flow__node-intent, .react-flow__node-constraint')).length }; });
+      const before = await seen();
+      await frame(p, 'legend-open-900');
+      await p.locator('.react-flow__pane').focus().catch(() => {});
+      await p.keyboard.press('f');
+      await p.waitForTimeout(SETTLE_MS);
+      const after = await seen();
+      await frame(p, 'legend-open-after-f-900');
+      if (before.nodes === 0 || after.nodes === 0) await fail(`at 900 with the legend open no node shows beside it: ${JSON.stringify({ before, after })}`);
+      console.log(`ok legend 900 (${secs()}s) - the legend takes ${before.legend} px of the ${before.free + before.legend} px canvas, ${before.free} px of graph show beside it with ${before.nodes} nodes in part or whole, after F ${after.nodes}`);
+      await p.locator('[data-legend-button]').click();
+      await p.waitForTimeout(400);
+    }
 
     // step 8 read only: a spec node shows the read-only line and no field, step 7: a code node by name, kind and path
     const spec = (await p.evaluate(clickable, ['intent']))[0];
