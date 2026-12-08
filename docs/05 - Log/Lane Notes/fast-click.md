@@ -217,6 +217,38 @@ Nothing shows stale (step 9). Each kind of change after a live update with no re
 
 Every end-to-end script but `e2e-extension` passed once on the lane head (4423082): live, edit, inferred, glance, wires, drift-marks, agents, agents-view, fold, nested, readable. They ran beside the budget runs on a busy machine. `e2e-fold` printed an unfold median of 1423 ms and `e2e-nested` a click to settled of 1485 ms, both under their 1500 limit but without room: those two still render the code block, see above.
 
+### Part D
+
+Measured first, the whole way from a change on disk to the page. The server prints a timing line per phase when started with `INTENTGRAPH_TIMING=1` (`packages/skill/src/live/timing.ts`, off by default, `build()` reports its phases through an optional `onPhase`). The page marks its phases in `window.__igLive` while `window.__igTiming` is set (`packages/webview/src/transport/live-timing.ts`, off it is one boolean check). The measure ran on this repo at `REPO_AT` copied the way `e2e-speed` copies it, 2838 nodes, 5 one-title changes on disk and 5 proposals accepted through the page's own api call. The machine was at 84 to 100 percent cpu from programs outside the project for every run.
+
+"Before D", median ms (range) of 5 runs each:
+
+| phase | one title on disk | one accept |
+| --- | --- | --- |
+| file write (or accept request) to watcher | 4 (3-5) | 16 (14-25) |
+| quiet window of the batcher (`quietMs`) | 309 (302-311) | 312 (310-324) |
+| read the spec | 48 (25-182) | 37 (29-141) |
+| list the code files | 966 (534-1198) | 626 (295-816) |
+| walk the code (read, tree-sitter, symbols) | 12321 (11281-13298) | 9337 (8073-10107) |
+| read the anchors | 84 (39-127) | 48 (20-90) |
+| compose the live graph | 135 (107-146) | 110 (104-131) |
+| turn it into text | 18 (17-23) | 19 (17-22) |
+| flush to the event sent, all of the above | 13209 (12051-14780) | 10059 (8701-11123) |
+| event to the page | 2 (1-3) | 2 (1-13) |
+| page asks for graph.json to the headers | 901 (755-1092) | 918 (562-1217) |
+| of that, the server answering once the request arrived | 16 (15-31) | 16 |
+| parse 1,986,048 bytes | 25 (22-147) | 32 (21-105) |
+| convert, merge and fold | 16 | 11 |
+| place | 3 (kept) | 126 (laid out) |
+| store, then to the label drawn | 9 + 61 | 7 + 45 |
+| event to drawn | 1136 (864-1185) | 1510 (782-2162) |
+| file write to drawn | 14699 (13225-16093) | 11558 (10845-13613) |
+
+What it says:
+- The guess holds and is larger than thought: every change walks all the code again, 8 to 13 s on a loaded machine, for a change that touched one spec file. That is the 15 to 17 s accept a verifier saw.
+- The 0.9 s "fetch" is not the server answering (16 ms) and not the bytes: the request reaches the server's handler about 0.9 s after the page sends it. The server's event loop is busy right after the rebuild. Not proven what with, a garbage collection after the walk is the likely one. It goes or stays with the walk, the next measure tells.
+- The page's own part after the bytes is about 110 ms on a title (parse, convert, merge, store, draw) and about 230 ms on an accept (the layout runs).
+
 ## Results
 
 ## Orchestrator's check

@@ -46,6 +46,8 @@ const server = await startLiveServer({
   webDir,
   write,
   log: out,
+  // lane 22 part d: timing lines for each phase of an update, off unless asked for
+  timing: process.env['INTENTGRAPH_TIMING'] === '1',
 });
 // scripts read the url from this line, so the write mode goes on its own line
 out(`live: ${server.url}`);

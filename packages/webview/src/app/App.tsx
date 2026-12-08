@@ -45,6 +45,7 @@ import { readEditConfig } from '../transport/edit-api.js';
 import { dragHold } from '../graph/drag-hold.js';
 import { applyGraphUpdate, fetchGraphJson, loadGraphFromJson } from '../transport/graph-json-loader.js';
 import { pickInitialFit, readFocus, readLiveSource, type LiveSource } from '../transport/live-source.js';
+import { liveMark } from '../transport/live-timing.js';
 
 declare global {
   interface Window {
@@ -86,6 +87,7 @@ function useLiveUpdates(live: LiveSource | null): void {
       try {
         await waitForLayout();
         await dragHold.whenFree();
+        liveMark('pull');
         const envelope = await fetchGraphJson(live.graphUrl);
         if (!stopped && (await applyGraphUpdate(envelope))) {
           const v = (envelope as unknown as { _live_version?: number })._live_version;
@@ -104,6 +106,7 @@ function useLiveUpdates(live: LiveSource | null): void {
     const events = new EventSource(live.eventsUrl);
     events.addEventListener('graph', (ev) => {
       const v = Number((JSON.parse((ev as MessageEvent<string>).data) as { version?: number }).version);
+      liveMark(`event v${v}`);
       if (v === seen) return;
       seen = v;
       void pull();

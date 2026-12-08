@@ -53,6 +53,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
 
 import { ulid } from 'ulid';
 
@@ -82,6 +83,8 @@ export interface BuildGraphOptions {
    * everything.
    */
   readonly skipPathPrefixes?: ReadonlyArray<string>;
+  /** lane 22 part d: told how long each phase took (spec, list, code). the live server's timing lines read it */
+  readonly onPhase?: (phase: 'spec' | 'list' | 'code', ms: number) => void;
 }
 
 const DEFAULT_SKIP_PATH_PREFIXES = ['claudemap/'] as const;
@@ -142,11 +145,21 @@ export function build(opts: BuildGraphOptions): BuildGraphResult {
   const repoRoot = resolve(opts.repoRoot);
   const specRoot = opts.specRoot ?? `${repoRoot}/spec`;
 
+  const phase = opts.onPhase ?? (() => {});
+  let t = performance.now();
+  const lap = (name: 'spec' | 'list' | 'code'): void => {
+    const now = performance.now();
+    phase(name, now - t);
+    t = now;
+  };
+
   // Source 1: /spec markdown.
   const spec = parseSpecTree(specRoot, { now });
+  lap('spec');
 
   // Source 2: tree-sitter walk of code files.
   const snapshot = collectProjectSnapshot(repoRoot);
+  lap('list');
   const cache = new ParseCache();
   const codeNodes: CodeNodeInsert[] = [];
   const codeEdges: EdgeInsert[] = [];
@@ -282,6 +295,7 @@ export function build(opts: BuildGraphOptions): BuildGraphResult {
     }
   }
 
+  lap('code');
   const allNodes = [...spec.nodes, ...codeNodes];
   const allEdges = [...spec.edges, ...codeEdges];
 

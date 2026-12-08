@@ -27,6 +27,7 @@ import { composeLiveGraph, diffProblems, type LiveGraph, type LiveProblem } from
 import { runLinkedTests, type TestRunHandle } from './test-runner.js';
 import { NO_ACTIVITY, activityKey, createActivityReader, type ActivitySnapshot } from './activity-reader.js';
 import { LIVE_TUNING, type LiveTuning } from './tuning.js';
+import { timing } from './timing.js';
 
 export interface LiveServerOptions {
   readonly root: string;
@@ -41,6 +42,8 @@ export interface LiveServerOptions {
   readonly write?: boolean;
   /** test seam for the created and updated dates */
   readonly today?: () => string;
+  /** lane 22 part d: timing lines in the log for each phase of an update, see timing.ts. off by default */
+  readonly timing?: boolean;
 }
 
 export interface LiveServer {
@@ -118,6 +121,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   if (write && host !== '127.0.0.1') throw new Error('--write only listens on 127.0.0.1');
   const token = write ? randomBytes(24).toString('hex') : null;
   const today = opts.today ?? (() => localDate(new Date()));
+  const clock = timing(opts.timing === true, log);
   let port = 0;
 
   let version = 0;
@@ -154,8 +158,9 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
         return null;
       }
     };
-    const marks = drift.pairs ? buildDriftMarks(drift.pairs, drift.writtenAtMs, realized, mtimeOf) : new Map();
-    graph = composeLiveGraph(result, anchors, report, root, { marks, problem: drift.problem }, { proposals: openNow(), problem: infer.problem }, { agents: activity.agents, lanes: activity.lanes, caseless: process.platform === 'win32' });
+    const marks = clock.span('marks', () => (drift.pairs ? buildDriftMarks(drift.pairs, drift.writtenAtMs, realized, mtimeOf) : new Map()));
+    const built = result;
+    graph = clock.span('compose', () => composeLiveGraph(built, anchors, report, root, { marks, problem: drift.problem }, { proposals: openNow(), problem: infer.problem }, { agents: activity.agents, lanes: activity.lanes, caseless: process.platform === 'win32' }));
     // one log line per new problem and per fixed file, not one per rebuild
     const changes = diffProblems(problems, graph.problems);
     for (const p of changes.added) log(`spec ${p.severity}: ${p.file}: ${p.message}`);
@@ -163,8 +168,10 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     problems = graph.problems;
     version += 1;
     graph['_live_version'] = version;
-    graphText = JSON.stringify(graph);
+    const g = graph;
+    graphText = clock.span('stringify', () => JSON.stringify(g));
     for (const c of clients) c.write(`event: graph\ndata: ${JSON.stringify({ version })}\n\n`);
+    clock.mark(`event v${version} to ${clients.size}`);
   };
 
   // proposals nobody settled yet. an accepted one is hidden only while its intent is in the graph.
@@ -177,8 +184,8 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   const rebuild = (why: string): void => {
     const t0 = Date.now();
     try {
-      result = build({ repoRoot: root });
-      anchors = readSpecAnchors(join(root, 'spec'));
+      result = build({ repoRoot: root, onPhase: (phase, ms) => clock.took(phase, ms) });
+      anchors = clock.span('anchors', () => readSpecAnchors(join(root, 'spec')));
     } catch (err) {
       // keep the last good graph, a half-saved file should not blank the page
       log(`rebuild failed (${why}): ${(err as Error).message}`);
@@ -229,6 +236,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   // that ends with the same bytes is skipped
   const batcher = new ChangeBatcher(tuning, (queued) => {
     if (closed) return;
+    clock.mark(`flush ${queued.size}`);
     const paths = new Set<string>();
     for (const p of queued) {
       let content: Buffer | null = null;
@@ -249,6 +257,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   const onFile = (p: string): void => {
     if (!isWatchedFile(rel(p))) return;
     if (ready) {
+      clock.mark(`watch ${rel(p)}`);
       batcher.add(rel(p));
       return;
     }
@@ -280,6 +289,10 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname === '/graph.json') {
+      if (clock.on) {
+        clock.mark(`request v${version}`);
+        res.once('finish', () => clock.mark(`sent ${Buffer.byteLength(graphText)} bytes`));
+      }
       res.writeHead(200, { 'content-type': MIME['.json']!, 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
       res.end(graphText);
       return;
@@ -410,6 +423,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
       undoLog.push({ file, rel: reply.written, before, afterHash: hashSpecSource(readFileSync(file)), label, area });
     }
     if (reply.written) {
+      clock.mark(`api wrote ${reply.written}`);
       log(`${undoing ? 'undid' : 'wrote'} ${reply.written}`);
       if (reply.written.startsWith('.runs/')) {
         // the settled list is not watched, so read it again and redraw now
