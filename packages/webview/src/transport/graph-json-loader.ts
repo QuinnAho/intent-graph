@@ -25,6 +25,7 @@ import { idsInParentLoop } from '../graph/parent-loops.js';
 import { layoutNested, parentsFirst, type NestedOptions, type Placement, type RunLayout } from '../graph/layout/nested.js';
 import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
 import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
+import { inBoxOptions } from '../graph/layout/in-box.js';
 import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
 import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, keepHeldRows, withHeldRow, withoutFoldBox } from '../graph/fold-model.js';
@@ -402,7 +403,10 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
 /** one block laid out by the engine, or the cached layout when its nodes, sizes and wires did not change */
 async function layoutBlock(slot: string, group: ReadonlyArray<Node>, edges: ReadonlyArray<Edge>, sizeOf: (n: Node) => { width: number; height: number }, opts: NestedOptions): Promise<Map<string, Placement>> {
   const ids = new Set(group.map((n) => n.id));
-  const run: RunLayout = (layoutNodes: LayoutNodeInput[], layoutEdges: LayoutEdgeInput[]) => runLayout(layoutNodes, layoutEdges);
+  // lane 23: inside a box the children stand in one column, see in-box.ts
+  const boxOptions = inBoxOptions(LAYOUT_TUNING);
+  const run: RunLayout = (layoutNodes: LayoutNodeInput[], layoutEdges: LayoutEdgeInput[], inBox?: boolean) =>
+    inBox === true && Object.keys(boxOptions).length > 0 ? runLayout(layoutNodes, layoutEdges, { elkOptions: boxOptions }) : runLayout(layoutNodes, layoutEdges);
   const inner = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
   const key = layoutKey(group, inner, sizeOf, opts);
   const hit = blockLayouts.get(slot, key);

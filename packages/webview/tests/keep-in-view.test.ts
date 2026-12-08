@@ -1,7 +1,8 @@
 // the graph keeps the selected node clear of the edit panel.
 import { describe, expect, it } from 'vitest';
 
-import { freeArea, viewToClearPanel, type Box } from '../src/graph/keep-in-view.js';
+import { freeArea, shareInside, viewToClearPanel, viewToShowPick, type Box } from '../src/graph/keep-in-view.js';
+import { PANEL_TUNING } from '../src/graph/view-tuning.js';
 import { useUiStore } from '../src/store/ui-slice.js';
 
 const canvas = { width: 1280, height: 800 };
@@ -54,5 +55,26 @@ describe('the page brings a node it just picked into view', () => {
     const free = freeArea(canvas1440, true);
     expect(s.y).toBeGreaterThanOrEqual(free.y);
     expect(s.y + s.height).toBeLessThanOrEqual(free.y + free.height);
+  });
+});
+
+// lane 23: a page pick pans only when less than half of the box shows. at 1280 by 800 with the panel open the free
+// area is x 24 to 868 (1280 - 380 - 12 - 20), y 24 to 776. a 400 by 100 box at zoom 1:
+// at x 668 it shows 200 of 400 across, half, so no pan. at x 669 it shows 199, under half, so the panel rule pans.
+describe('the page pick pans only when less than half shows', () => {
+  it('keeps the view at half or more, pans under half, and a click still asks for the whole box', () => {
+    const free = freeArea(canvas, true);
+    const view = { x: 0, y: 0, zoom: 1 };
+    const right = free.x + free.width;
+    const half: Box = { x: right - 200, y: 300, width: 400, height: 100 };
+    const less: Box = { ...half, x: right - 199 };
+    console.warn(`free area x ${free.x} to ${right}, share at x ${half.x} ${shareInside(half, view, free)}, at x ${less.x} ${shareInside(less, view, free)}, rule ${PANEL_TUNING.pickShowShare}`);
+    expect(PANEL_TUNING.pickShowShare).toBe(0.5);
+    expect(shareInside(half, view, free)).toBe(0.5);
+    expect(viewToShowPick(half, view, canvas)).toBeNull();
+    expect(viewToClearPanel(half, view, canvas)).not.toBeNull();
+    expect(shareInside(less, view, free)).toBeCloseTo(199 / 400, 6);
+    expect(viewToShowPick(less, view, canvas)).toEqual(viewToClearPanel(less, view, canvas));
+    expect(viewToShowPick({ x: 100, y: -1000, width: 400, height: 100 }, view, canvas)).not.toBeNull();
   });
 });

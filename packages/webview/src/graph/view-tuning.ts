@@ -181,6 +181,11 @@ export const LAYOUT_TUNING = {
   nodeNode: 64,
   betweenLayers: 120,
   padding: 30,
+  // lane 23: the children inside a concept stand in one column, so an accept moves only what stands under the new box.
+  // off gives back elk's packing: with the sheet's 8 proposals the concept went 498 to 938 px wide on the third accept.
+  // a row is about sqrt(area) * ratio wide, two 420 px boxes need 860, so 0.01 keeps one column up to about 7 billion px² of children
+  boxOneColumn: true,
+  boxAspectRatio: 0.01,
 } as const;
 
 // room a spec node's title needs, so the layout knows the node's real height.
@@ -217,6 +222,8 @@ export const PANEL_TUNING = {
   panMs: 200,
   // lane 18: frames a node the page just picked may take to be measured before the view gives up on it
   pickFrames: 10,
+  // lane 23: a node the page picked pans the view only when less than this share of its box shows in the free area. 1 is the old rule, the whole box
+  pickShowShare: 0.5,
   // a new selection waits this long before the panel opens, so a double-click lands on the node twice, ms
   doubleClickMs: 250,
   // lane 17: under this window width the panel is a sheet at the foot, at most this share of the canvas height
