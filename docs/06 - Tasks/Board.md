@@ -19,7 +19,7 @@ The owner on 2026-12-07, paraphrased: this grows into the next IDE, and it has t
 | 20 docked details | The details panel gets room of its own at the right of a wide window, so a click selects, the panel shows it and the graph never moves. A narrow window keeps the sheet at the foot | go on 2026-12-07 (call 17). In work on the branch `details-dock` since 2026-12-08, cut from `day-2` with lane 22 on it. Before lane 15, which builds into the panel. It is the first panel of an editor-style layout. Note: [[details-dock]] |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after lane 20. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Handoff (2026-12-08, about 12:10 PM, the end of the night run)
+### Handoff (2026-12-08, about 12:25 PM, the end of the night run)
 
 Done, on `day-2` and pushed, not on `main`:
 
@@ -30,12 +30,12 @@ Done, on `day-2` and pushed, not on `main`:
 
 In flight:
 
-- Lane 20, the docked panel, on the branch `details-dock` (worktree `.wt/details-dock`), with `day-2` and React Flow 13 merged in at `a9cf842`. Its gate on 12 was 22 of 22 with 814 tests, and on `a9cf842` 815 tests with the budget, dock, edit, inferred, glance and readable runs green. A verifier passed the promise (a click moves the view 0 px, the base moved 391 to 791) and found one fault: a typed draft is lost when the window crosses 900 px. A fix agent was at work on it in that worktree when the run ended. If the branch is past `a9cf842`, the fix is pushed. It is not merged: it is visual, and the owner sees it first.
+- Lane 20, the docked panel, on the branch `details-dock` (worktree `.wt/details-dock`), with `day-2` and React Flow 13 merged in at `a9cf842`. Its gate on 12 was 22 of 22 with 814 tests, and on `a9cf842`, with 13, 22 of 22 with 815 tests. A verifier passed the promise (a click moves the view 0 px, the base moved 391 to 791) and found one fault: a typed draft is lost when the window crosses 900 px. The fix is pushed as `aa8bbe5`: the changed draft is kept in the store while it differs from what is saved, and the menu's Rename opens a folded dock. Its builder ran the gate (815 tests) and the dock script 5 times, all green. The orchestrator has not gated that head, and the verifier's own draft check has not run against it. It is not merged: it is visual, and the owner sees it first.
 - Not run: `e2e-extension`.
 
 Next three steps:
 
-1. Lane 20: gate the fix head (`.runs` has the gate script of 2026-12-08), run the draft check again, show the owner the frames, then merge into `day-2`. Calls 28 to 30 below came out of its checks.
+1. Lane 20: gate the fix head `aa8bbe5` (`.runs` has the gate script of 2026-12-08), run the draft check again, show the owner the frames, then merge into `day-2`. Calls 28 to 30 below came out of its checks.
 2. Lane 15 ([[thinking]]), which builds into the dock. Read its note again against the dock's files first. Its part D changes what the model is asked and waits for the owner's yes.
 3. Delete the merged worktrees under `.wt` with their branches once nothing runs from there (`next-proposal`, `first-open-jump`, `steady-boxes`, `quiet-marks`, `accept-places`, `fold-flake`, `fast-click`, `fast-wire`, `flow-13`, and the gate and verify checkouts). Run `e2e-extension` after VS Code has restarted.
 
