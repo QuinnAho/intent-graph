@@ -36,3 +36,8 @@
 .ig-nest-toggle:hover { background: rgba(120, 169, 255, 0.14) !important; }
 .ig-code-row:hover:not([aria-disabled="true"]) { background: rgba(120, 169, 255, 0.1) !important; }
 .ig-nest-toggle:focus-visible, .ig-code-row:focus-visible { outline: 2px solid rgba(120, 169, 255, 0.95); outline-offset: -2px; }
+/* lane 20: in the dock the title and body read as text, they look like fields only while hovered or focused */
+.ig-quiet-field { background: transparent; border: 1px solid transparent; transition: background 0.12s ease, border-color 0.12s ease; }
+.ig-quiet-field:hover, .ig-quiet-field:focus { background: var(--ig-canvas); border-color: var(--ig-edge); }
+[data-dock] button:focus-visible { outline: 2px solid rgba(120, 169, 255, 0.95); outline-offset: 1px; }
+[data-dock] button:hover { background: rgba(120, 169, 255, 0.14); }

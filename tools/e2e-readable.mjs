@@ -504,9 +504,12 @@ try {
     const pins = await p.evaluate(() => {
       const zoom = new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a;
       const out = { zoom, count: 0, untitled: [], small: [], drawn: [] };
+      // lane 20: the canvas, not the window, bounds what can be grabbed. beside the dock a pin at the canvas's edge reaches into the dock
+      const edge = document.querySelector('.react-flow').getBoundingClientRect().right;
       for (const h of document.querySelectorAll('.react-flow__handle')) {
         const r = h.getBoundingClientRect();
         if (r.right < 0 || r.left > innerWidth || r.top < 40 || r.bottom > innerHeight) continue;
+        if (r.right + 6 > edge) continue;
         out.count += 1;
         const id = `${h.closest('.react-flow__node')?.getAttribute('data-id')}:${h.getAttribute('data-handleid')}`;
         if (!h.getAttribute('title')) out.untitled.push(id);

@@ -260,7 +260,7 @@ async function wireChecks(page, w, nodeSel) {
   await page.waitForFunction((v) => (document.documentElement.dataset.graphVersion ?? '') !== v, versionBefore, { timeout: 10000 });
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  if ((await page.locator('[data-edit-panel]').count()) !== 0) await page.locator('[data-edit-panel] button[aria-label="Close panel"]').click();
+  if ((await page.locator('[data-edit-panel]').count()) !== 0) await closePanel(page);
   await page.locator('[data-edit-panel]').waitFor({ state: 'detached', timeout: 3000 });
   // the layout must be still before a point is picked, or the click can land on a node
   const empty = await emptyCanvasPoint(page);
@@ -273,7 +273,7 @@ async function wireChecks(page, w, nodeSel) {
 
   // a right-click opens the menu and nothing else: no panel, no view shift
   const viewOf = () => page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform);
-  if ((await page.locator('[data-edit-panel]').count()) !== 0) await page.locator('[data-edit-panel] button[aria-label="Close panel"]').click();
+  if ((await page.locator('[data-edit-panel]').count()) !== 0) await closePanel(page);
   await page.locator('[data-edit-panel]').waitFor({ state: 'detached', timeout: 3000 });
   await viewSettled(page);
   const v0 = await viewOf();
@@ -574,6 +574,13 @@ async function readOnlyWireChecks(rpage, r, nodeSel) {
 }
 
 let livePage = null;
+// lane 20: the X closes the floating panel. the dock has none, its fold button stands there, so Esc clears the selection
+async function closePanel(page) {
+  const x = page.locator('[data-edit-panel] button[aria-label="Close panel"]');
+  if ((await x.count()) !== 0) await x.click();
+  else await page.keyboard.press('Escape');
+}
+
 try {
   // 1 the page the server serves
   if (!args.includes('--no-build')) {
@@ -907,7 +914,8 @@ try {
   // a node that sits where the panel opens: drag the view so the title is near the right edge
   await deselect();
   const cg = await titleCentre(gid);
-  const winW = await page.evaluate(() => window.innerWidth);
+  // lane 20: the panel zone is the right of the canvas. beside the dock the canvas ends before the window does
+  const winW = await page.evaluate(() => document.querySelector('.react-flow').getBoundingClientRect().right);
   const shift = Math.round(winW - 200 - cg.x);
   await page.mouse.move(30, 400);
   await page.mouse.down();
@@ -1017,8 +1025,14 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction((t) => document.querySelector('[data-edit-title]')?.value === t, renamed, { timeout: 3000 });
   if (await page.evaluate(() => document.activeElement === document.body)) await fail('pressing Cancel from the keyboard dropped focus to the page body');
-  await page.locator('[data-edit-panel] button[aria-label="Close panel"]').focus();
-  await page.keyboard.press('Enter');
+  // lane 20: in the dock there is no X, Esc from the panel closes it from the keyboard
+  if ((await page.locator('[data-edit-panel] button[aria-label="Close panel"]').count()) !== 0) {
+    await page.locator('[data-edit-panel] button[aria-label="Close panel"]').focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await page.locator('[data-edit-title]').focus();
+    await page.keyboard.press('Escape');
+  }
   await page.locator('[data-edit-panel]').waitFor({ state: 'detached', timeout: 3000 });
   if (await page.evaluate(() => document.activeElement === document.body)) await fail('closing the panel from the keyboard dropped focus to the page body');
   // a single click still opens the panel quickly
@@ -1099,7 +1113,9 @@ try {
   await paneMenu.waitFor({ state: 'detached', timeout: 3000 });
   // the wheel move may still be running, and a view move closes any menu opened meanwhile
   await viewSettled(page);
-  await page.mouse.click(1270, 740, { button: 'right' });
+  // lane 20: the canvas's bottom right corner. beside the dock it is where the dock begins, not the window's edge
+  const cornerX = Math.round(await page.evaluate(() => document.querySelector('.react-flow').getBoundingClientRect().right)) - 10;
+  await page.mouse.click(cornerX, 740, { button: 'right' });
   await paneMenu.waitFor({ timeout: 3000 });
   if (!(await inWindow(page, '[data-context-menu]'))) await fail('the menu opened at the corner runs outside the window');
   await page.locator('[data-menu-item="fit-view"]').click();

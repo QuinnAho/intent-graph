@@ -99,7 +99,7 @@ const viewBlock = (n: Node): string => (n.type !== undefined && SPEC_KINDS.has(n
 
 // pans and zooms the viewport so the node whose panel is open is not under the panel.
 // the box is read from the drawn node, which is the truth for a node inside a concept.
-function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }): null {
+function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node>; pressed: { current: string | null } }): null {
   const rf = useReactFlow();
   const canvasWidth = useStore((s) => s.width);
   const canvasHeight = useStore((s) => s.height);
@@ -108,6 +108,7 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
   const moved = `${node?.position.x}|${node?.position.y}|${node?.width}|${node?.height}`;
   // lane 20: in the dock a change of the canvas's size alone (a fold of the dock) is not a reason to look again
   const handled = useRef<string | null>(null);
+  const pressedSel = useRef<string | null>(null);
   useEffect(() => {
     if (!props.nodeId || canvasWidth === 0) return undefined;
     const id = props.nodeId;
@@ -136,8 +137,13 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
       const ui = useUiStore.getState();
       const size = { width: canvasWidth, height: canvasHeight };
       const pagePick = ui.pagePick === id;
-      // lane 20: in the dock a click never moves the view, a page pick only when less than half of it shows
-      const next = ui.panelPlace === 'dock' ? viewInDock(box, view, size, pagePick) : (pagePick ? viewToShowPick : viewToClearPanel)(box, view, size, ui.panelPlace === 'sheet');
+      // lane 20: in the dock a node the person pressed never moves the view. one the page picked (a count in the bar,
+      // ?focus=, a create, the next proposal) comes in only when less than half of it shows
+      // remembered for the node, so a later layout of the same selection keeps the rule
+      if (props.pressed.current === id) pressedSel.current = id;
+      props.pressed.current = null;
+      const pressed = pressedSel.current === id;
+      const next = ui.panelPlace === 'dock' ? viewInDock(box, view, size, !pressed) : (pagePick ? viewToShowPick : viewToClearPanel)(box, view, size, ui.panelPlace === 'sheet');
       if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
     }, PANEL_TUNING.settleMs);
     return () => window.clearTimeout(frame);
@@ -636,6 +642,7 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
 
   // a double-click on a node never zooms. on a spec node's title it renames. on empty canvas it zooms as before.
   const wrapRef = useRef<HTMLDivElement>(null);
+  const pressedRef = useRef<string | null>(null);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
   const drawn = graphLoaded && layoutReady;
@@ -671,9 +678,16 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       const type = nodesRef.current.find((n) => n.id === id)?.type;
       if (type && SPEC_KINDS.has(type)) renameNode(id);
     };
+    // lane 20: the node a pointer pressed, so the dock's view rule knows a person's pick from the page's
+    const onPress = (e: PointerEvent): void => {
+      const target = e.target instanceof Element ? e.target : null;
+      pressedRef.current = target?.closest('.react-flow__node')?.getAttribute('data-id') ?? null;
+    };
+    el.addEventListener('pointerdown', onPress, true);
     el.addEventListener('click', onClick, true);
     el.addEventListener('dblclick', onDouble, true);
     return () => {
+      el.removeEventListener('pointerdown', onPress, true);
       el.removeEventListener('click', onClick, true);
       el.removeEventListener('dblclick', onDouble, true);
     };
@@ -780,7 +794,7 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         }}
       >
         <Background color="var(--ig-edge)" gap={40} size={1} />
-        <KeepInView nodeId={clearPanelFor} nodes={nodes} />
+        <KeepInView nodeId={clearPanelFor} nodes={nodes} pressed={pressedRef} />
         <ContextMenu fitViewOptions={FIT_VIEW_OPTIONS} />
         <PageFitter fitIds={fitNodeIds} enabled={fitView} moved={movedRef} />
         <Overview moved={movedRef} />

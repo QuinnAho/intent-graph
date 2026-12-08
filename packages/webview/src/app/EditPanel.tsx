@@ -103,6 +103,10 @@ const FIELD: CSSProperties = {
   width: '100%',
 };
 const BODY_FIELD: CSSProperties = { ...FIELD, minHeight: `${PANEL_TUNING.bodyMinPx}px`, resize: 'vertical', fontFamily: 'var(--ig-font-mono, monospace)', fontSize: '12px', lineHeight: 1.45 };
+// lane 20: in the dock the fields drop their own box, the quiet class draws it on hover and focus
+const bare = (style: CSSProperties): CSSProperties => Object.fromEntries(Object.entries(style).filter(([k]) => k !== 'background' && k !== 'border')) as CSSProperties;
+const QUIET_TITLE: CSSProperties = { ...bare(FIELD), fontSize: '15px', fontWeight: 600 };
+const QUIET_BODY: CSSProperties = bare(BODY_FIELD);
 // in the sheet the body starts shorter, so title, body and the Save row fit in half the canvas
 const SHEET_BODY_FIELD: CSSProperties = { ...BODY_FIELD, minHeight: `${PANEL_TUNING.sheetBodyMinPx}px` };
 const READ_TEXT: CSSProperties = { fontWeight: 400, letterSpacing: 'normal', textTransform: 'none', color: 'var(--ig-text)', lineHeight: 1.45, overflowWrap: 'anywhere', userSelect: 'text' };
@@ -200,6 +204,8 @@ function KindHeader(props: { kind: string; file?: string; unsaved?: boolean; onC
 
 function NodeEditor(props: { node: Node }): JSX.Element {
   const panelStyle = usePanelStyle();
+  // lane 20: in the dock the node reads as details, the fields look like text until touched
+  const quiet = useDocked();
   const { node } = props;
   const data = node.data as { kind?: string; checkStatus?: CheckStatus; statusReasons?: ReadonlyArray<string>; drift?: DriftInfo; warnings?: ReadonlyArray<string> };
   const panelMark = nodeMark(data.checkStatus, data.statusReasons, MARK_TUNING.quietPending);
@@ -270,6 +276,8 @@ function NodeEditor(props: { node: Node }): JSX.Element {
     dirtyRef.current = false;
     setDraft({ title: loaded.title, body: loaded.body });
     setNote(null);
+    // lane 20: in the dock Cancel goes away with the change, so the focus goes to the title, not the page body
+    if (quiet && document.activeElement?.hasAttribute('data-edit-cancel')) titleField.current?.focus();
     // read the file again, so a conflict clears with what is on disk now
     void load(false);
   };
@@ -317,12 +325,14 @@ function NodeEditor(props: { node: Node }): JSX.Element {
           <>
             <label style={LABEL}>
               Title
-              <input ref={titleField} data-edit-title="" style={FIELD} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+              <input ref={titleField} data-edit-title="" style={quiet ? QUIET_TITLE : FIELD} {...(quiet ? { className: 'ig-quiet-field' } : {})} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             </label>
             <label style={LABEL}>
               Body
-              <textarea data-edit-body="" style={panelStyle === SHEET ? SHEET_BODY_FIELD : BODY_FIELD} value={draft.body} spellCheck onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+              <textarea data-edit-body="" style={quiet ? QUIET_BODY : panelStyle === SHEET ? SHEET_BODY_FIELD : BODY_FIELD} {...(quiet ? { className: 'ig-quiet-field' } : {})} value={draft.body} spellCheck onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
             </label>
+            {/* lane 20: in the dock Save and Cancel show only while the draft differs from what is saved */}
+            {quiet && !dirty && !busy ? null : (
             <div style={ROW}>
               <button type="submit" style={{ ...PRIMARY, opacity: dirty && !busy ? 1 : 0.5 }} aria-disabled={!dirty || busy} data-edit-save="">
                 {busy ? 'Saving…' : 'Save'}
@@ -332,6 +342,7 @@ function NodeEditor(props: { node: Node }): JSX.Element {
               </button>
               <span style={MUTED}>Ctrl+S or Cmd+S saves, Esc cancels</span>
             </div>
+            )}
           </>
         ) : (
           // read only: plain text, no field that looks like it takes input

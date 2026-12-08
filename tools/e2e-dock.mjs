@@ -19,6 +19,8 @@ import { cpuLoad } from './e2e-select-probe.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
+// --pair <label>: only the same click at 1440 on the example, before and after, for frames side by side with the switch on and off
+const pairLabel = args.includes('--pair') ? args[args.indexOf('--pair') + 1] : null;
 const framesAt = args.includes('--frames') ? resolve(args[args.indexOf('--frames') + 1] ?? join(root, '.runs', 'frames-lane20')) : null;
 const t0 = Date.now();
 const secs = (from = t0) => Math.round((Date.now() - from) / 100) / 10;
@@ -154,7 +156,7 @@ const clickNode = async (p, id) => {
 const shortId = (id) => (id.length > 40 ? `${id.slice(0, 37)}...` : id);
 
 try {
-  if (!DOCK_ON) await fail('DOCK_TUNING.on is false, there is no dock to prove');
+  if (!DOCK_ON && !pairLabel) await fail('DOCK_TUNING.on is false, there is no dock to prove');
   if (!args.includes('--no-build')) {
     const b = spawnSync('pnpm --filter @intentgraph/webview build', { cwd: root, shell: true, encoding: 'utf8' });
     writeFileSync(join(runDir, 'webview-build.log'), (b.stdout || '') + (b.stderr || ''));
@@ -169,6 +171,39 @@ try {
     p.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url || '')) errors.push(`${name}: ${m.text()}`); });
     p.on('pageerror', (e) => errors.push(`${name} pageerror: ${e.message}`));
   };
+
+  if (pairLabel) {
+    const work = mkdtempSync(join(tmpdir(), 'ig-dock-pair-'));
+    works.push(work);
+    cpSync(fixture, work, { recursive: true });
+    const srv = await startServer('server-pair', work, true);
+    const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    watch(p, 'pair');
+    await p.goto(srv.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await p.locator('.react-flow__node').first().waitFor({ timeout: 30000 });
+    await p.waitForTimeout(800);
+    // park the intent so its right edge is 1050 px from the left: inside the canvas beside the dock, under the floating panel without it
+    const id = 'intent-adds-numbers';
+    const r = await p.evaluate((i) => document.querySelector(`.react-flow__node[data-id="${i}"]`).getBoundingClientRect().toJSON(), id);
+    const grab = await p.evaluate(() => { const c = document.querySelector('.react-flow').getBoundingClientRect(); for (let y = c.bottom - 20; y > c.top + 60; y -= 20) { const e = document.elementFromPoint(c.left + 20, y); if (e?.closest('.react-flow__pane') && !e.closest('.react-flow__node')) return { x: c.left + 20, y }; } return null; });
+    if (!grab) await fail('no empty canvas to drag the view by');
+    await p.mouse.move(grab.x, grab.y);
+    await p.mouse.down();
+    await p.mouse.move(grab.x + (1050 - r.right), grab.y + (450 - r.top), { steps: 10 });
+    await p.mouse.up();
+    await p.waitForTimeout(600);
+    const a = await p.evaluate(layout);
+    await p.mouse.move(0, 0);
+    await frame(p, `same-click-${pairLabel}-before`);
+    await clickNode(p, id);
+    await p.waitForTimeout(1200);
+    const b = await p.evaluate(layout);
+    await p.mouse.move(0, 0);
+    await frame(p, `same-click-${pairLabel}-after`);
+    console.log(`ok pair ${pairLabel} (${secs()}s) - a click on ${id} moved the view ${moved(a, b).toFixed(1)} px, ${fmt(a.view)} to ${fmt(b.view)}`);
+    await stopServer(srv);
+    await finish(true, `pair ${pairLabel}, the view moved ${moved(a, b).toFixed(1)} px. frames in ${framesAt ?? runDir}`);
+  }
 
   // 1 this repo, read only, with the real report from the main checkout
   const mainRoot = existsSync(join(root, '.runs', 'infer', 'latest.json')) ? root : resolve(root, '..', '..');
@@ -261,10 +296,184 @@ try {
     const f4 = await p.evaluate(layout);
     if (f4.dockState !== 'open' || moved(f0, f4) > SAME_PX) await fail(`at ${w} the rail button left the dock ${f4.dockState} and the view at ${fmt(f4.view)}`);
     console.log(`ok fold ${w} (${secs()}s) - button and ${FOLD_KEY} fold and open, the canvas grows by ${Math.round(f1.canvas.width - f0.canvas.width)} px, zoom and translate stay`);
+
+    // step 8 read only: a spec node shows the read-only line and no field, step 7: a code node by name, kind and path
+    const spec = (await p.evaluate(clickable, ['intent']))[0];
+    if (!spec) await fail(`at ${w} no intent stands whole in the canvas`);
+    await clickNode(p, spec);
+    await p.locator('[data-dock] [data-edit-panel] [data-read-only]').waitFor({ timeout: 5000 }).catch(() => {});
+    if ((await p.locator('[data-dock] [data-edit-panel] [data-read-only]').count()) !== 1) await fail(`at ${w} no read-only line in the dock for ${spec}`);
+    if ((await p.locator('[data-dock] input, [data-dock] textarea, [data-dock] [data-edit-save]').count()) !== 0) await fail(`at ${w} a field or Save in the dock on a read-only server`);
+    if ((await p.locator('[data-dock] button[aria-label="Close panel"]').count()) !== 0) await fail(`at ${w} the X is still in the dock`);
+    if ((await p.locator('[data-dock] [data-dock-fold]').count()) !== 1) await fail(`at ${w} no fold button in the dock's header`);
+    await p.waitForTimeout(300);
+    await frame(p, `intent-selected-readonly-${w}`);
+    console.log(`ok read only ${w} (${secs()}s) - ${shortId(spec)} shows the read-only line, no field, the fold button where the X was`);
+
+    // the fold is remembered after a reload, a selection while folded does not open it, Esc still clears it
+    await p.keyboard.press('Escape');
+    await p.locator('[data-dock-fold]').first().click();
+    await p.reload({ waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
+    await p.waitForTimeout(800);
+    if ((await p.evaluate(layout)).dockState !== 'folded') await fail(`at ${w} the fold was not remembered after a reload`);
+    const any = (await p.evaluate(clickable, ['intent', 'concept']))[0];
+    await clickNode(p, any);
+    await p.waitForTimeout(SETTLE_MS);
+    const r1 = await p.evaluate(layout);
+    if (r1.dockState !== 'folded' || r1.selected[0] !== any) await fail(`at ${w} a click while folded left the dock ${r1.dockState}, selected [${r1.selected.join(' ')}]`);
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    if ((await p.evaluate(layout)).selected.length !== 0) await fail(`at ${w} Esc did not clear the selection while folded`);
+    await p.locator('[data-dock-open]').click();
+    await p.evaluate(() => localStorage.removeItem('intentgraph.dock.folded'));
+    console.log(`ok remembered ${w} (${secs()}s) - folded after a reload, a click selects and leaves it folded, Esc clears`);
     await p.close();
+  }
+
+  // step 12: a node the page picks from outside the canvas comes into it, ?focus= of the node farthest from the start view
+  {
+    const p = await open(1440, 900);
+    await p.locator('.react-flow__pane').focus().catch(() => {});
+    await p.keyboard.press('f');
+    await p.waitForTimeout(SETTLE_MS);
+    const far = await p.evaluate(() => {
+      let best = null;
+      for (const el of document.querySelectorAll('.react-flow__node-intent')) {
+        const r = el.getBoundingClientRect();
+        if (!best || r.right + r.bottom > best.d) best = { id: el.getAttribute('data-id'), d: r.right + r.bottom };
+      }
+      return best?.id ?? null;
+    });
+    await p.close();
+    if (!far) await fail('no intent to focus');
+    const q = await open(1440, 900, `?focus=${encodeURIComponent(far)}`);
+    await q.waitForTimeout(SETTLE_MS);
+    const st = await q.evaluate((id) => { const c = document.querySelector('.react-flow').getBoundingClientRect(); const r = document.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect(); return { inside: !!r && r.left >= c.left && r.right <= c.right && r.top >= c.top && r.bottom <= c.bottom, selected: (document.documentElement.dataset.selected ?? '').split(' ').filter(Boolean), dock: document.querySelector('[data-dock] [data-edit-panel]')?.getAttribute('data-edit-panel') ?? null }; }, far);
+    if (!st.inside || st.selected[0] !== far || st.dock !== far) await fail(`?focus=${far} gave ${JSON.stringify(st)}`);
+    console.log(`ok focus (${secs()}s) - ?focus= of ${shortId(far)} shows it inside the canvas, selected, its details in the dock`);
+    await q.close();
+    // step 7: a code node, picked by ?focus= since the start view and F hold the spec block
+    const graph = await (await fetch(new URL('graph.json', rsrv.url))).json();
+    const codeId = graph.nodes.find((n) => n.kind === 'code_module')?.id;
+    if (!codeId) await fail('the repo graph has no code node');
+    const c = await open(1440, 900, `?focus=${encodeURIComponent(codeId)}`);
+    await c.locator('[data-dock] [data-dock-code]').waitFor({ timeout: 5000 }).catch(() => {});
+    const facts = await c.evaluate(() => ({ name: document.querySelector('[data-dock-code-name]')?.textContent ?? null, kind: document.querySelector('[data-dock-code-kind]')?.textContent ?? null, path: document.querySelector('[data-dock-code-path]')?.textContent ?? null }));
+    if (!facts.name || !facts.kind || !facts.path) await fail(`the code node ${codeId} shows ${JSON.stringify(facts)} in the dock`);
+    await c.mouse.move(0, 0);
+    await frame(c, 'code-node-selected-1440');
+    console.log(`ok code node (${secs()}s) - ${facts.kind} "${facts.name}" at ${facts.path}, read only`);
+    await c.close();
   }
   console.log(`ok numbers - ${numbers.join('; ')}`);
   if (!(await stopServer(rsrv))) await fail('repo server did not stop');
+
+  // 2 the example on a write server
+  const work = mkdtempSync(join(tmpdir(), 'ig-dock-example-'));
+  works.push(work);
+  cpSync(fixture, work, { recursive: true });
+  const prow = (id, title) => ({ id, folder: 'src', title, body: `${title}. Read from the code in src.`, anchors: ['src/math.ts'], belongs_under: 'concept-calculator', restates: null, confidence: 'inferred', planned: false, code_hash: `hash-${id}` });
+  mkdirSync(join(work, '.runs', 'infer', 'run-1'), { recursive: true });
+  writeFileSync(join(work, '.runs', 'infer', 'run-1', 'report.json'), JSON.stringify({ result: 'PASS', seconds: 0, note: 'canned', report: { incomplete: false, stopped: null, proposals: [prow('inf-d0', 'Adds two numbers and gives back the sum'), prow('inf-d1', 'Keeps the sum of a list')] } }));
+  writeFileSync(join(work, '.runs', 'infer', 'latest.json'), JSON.stringify({ result: 'PASS', seconds: 0, note: 'canned', report: '.runs/infer/run-1/report.json' }));
+  const srv = await startServer('server-example', work, true);
+  const ex = async (w, h) => {
+    const p = await ctx.newPage();
+    await p.setViewportSize({ width: w, height: h });
+    watch(p, `example-${w}`);
+    await p.goto(srv.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await p.locator('.react-flow__node').first().waitFor({ timeout: 30000 });
+    await p.waitForTimeout(800);
+    return p;
+  };
+  const INTENT = 'intent-has-no-checks';
+  {
+    const p = await ex(1440, 900);
+    // step 8: the details read as text until touched, no Save or Cancel for a clean draft
+    const l0 = await p.evaluate(layout);
+    await clickNode(p, INTENT);
+    await p.locator('[data-dock] [data-edit-title]').waitFor({ timeout: 5000 });
+    await p.waitForTimeout(300);
+    const quiet = await p.evaluate(() => { const t = document.querySelector('[data-dock] [data-edit-title]'); return getComputedStyle(t).borderTopColor; });
+    if ((await p.locator('[data-dock] [data-edit-save], [data-dock] [data-edit-cancel]').count()) !== 0) await fail('Save or Cancel show for a clean draft in the dock');
+    if (moved(l0, await p.evaluate(layout)) > SAME_PX) await fail('selecting the intent in the example moved the view');
+    await p.mouse.move(0, 0);
+    await frame(p, 'intent-selected-1440');
+    await p.locator('[data-dock] [data-edit-title]').hover();
+    await p.waitForTimeout(250);
+    const hovered = await p.evaluate(() => getComputedStyle(document.querySelector('[data-dock] [data-edit-title]')).borderTopColor);
+    if (!/rgba\(0, 0, 0, 0\)|transparent/.test(quiet) || hovered === quiet) await fail(`the title does not read as text until hovered: border ${quiet}, hovered ${hovered}`);
+    // a changed draft shows Save and Cancel, Esc reverts it, Esc again clears the selection
+    const was = await p.locator('[data-dock] [data-edit-title]').inputValue();
+    await p.locator('[data-dock] [data-edit-title]').fill(`${was} and more`);
+    await p.locator('[data-dock] [data-edit-save]').waitFor({ timeout: 2000 }).catch(() => {});
+    if ((await p.locator('[data-dock] [data-edit-save]').count()) !== 1 || (await p.locator('[data-dock] [data-edit-cancel]').count()) !== 1) await fail('a changed draft shows no Save and Cancel in the dock');
+    await frame(p, 'draft-changed-1440');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(300);
+    if ((await p.locator('[data-dock] [data-edit-title]').inputValue()) !== was || (await p.locator('[data-dock] [data-edit-save]').count()) !== 0) await fail('Esc did not revert the draft in the dock');
+    await p.keyboard.press('Escape');
+    await p.locator('[data-dock] [data-dock-empty]').waitFor({ timeout: 3000 }).catch(() => {});
+    if ((await p.evaluate(layout)).selected.length !== 0 || (await p.locator('[data-dock] [data-dock-empty]').count()) !== 1) await fail('the second Esc did not clear the selection to the empty state');
+    console.log(`ok draft (${secs()}s) - the title reads as text (border ${quiet}, hovered ${hovered}), Save and Cancel only for a change, Esc reverts then clears`);
+
+    // keyboard only: a focused node, Enter selects, Enter puts the cursor in the dock, Esc comes back to the node
+    await p.locator(`.react-flow__node[data-id="${INTENT}"]`).focus();
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(200);
+    await p.keyboard.press('Enter');
+    await p.waitForFunction(() => document.activeElement?.closest('[data-dock]') !== null, null, { timeout: 3000 }).catch(() => {});
+    const inDock = await p.evaluate(() => document.activeElement?.getAttribute('data-edit-title') !== null && document.activeElement?.closest('[data-dock]') !== null);
+    if (!inDock) await fail(`Enter did not put the cursor in the dock's title, focus on ${await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`);
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(300);
+    const back = await p.evaluate(() => document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id') ?? null);
+    if (back !== INTENT) await fail(`Esc from the dock left the focus on ${back}`);
+    console.log(`ok keyboard (${secs()}s) - Enter, Enter puts the cursor in the dock's title, Esc brings the focus back to ${INTENT}`);
+
+    // step 9: a proposal shows with its actions at the top of the dock
+    await p.locator('[data-fold-row="concept-calculator"]').click();
+    await p.locator('.react-flow__node[data-id="inferred:inf-d0"]').waitFor({ timeout: 5000 });
+    await p.waitForTimeout(400);
+    const l1 = await p.evaluate(layout);
+    await clickNode(p, 'inferred:inf-d0');
+    await p.locator('[data-dock] [data-inferred-panel] [data-inferred-accept]').waitFor({ timeout: 5000 }).catch(() => {});
+    if ((await p.locator('[data-dock] [data-inferred-panel] [data-inferred-accept]').count()) !== 1) await fail('a proposal shows no Accept in the dock');
+    await p.waitForTimeout(SETTLE_MS);
+    if (moved(l1, await p.evaluate(layout)) > SAME_PX) await fail('selecting a proposal moved the view');
+    await p.mouse.move(0, 0);
+    await frame(p, 'proposal-selected-1440');
+    console.log(`ok proposal (${secs()}s) - its panel and its three actions in the dock, the view stayed`);
+
+    // step 4: Add intent opens a folded dock with its form
+    await p.keyboard.press('Escape');
+    await p.locator('[data-dock-fold]').first().click();
+    await p.waitForTimeout(300);
+    await p.locator('[data-add-intent="concept-calculator"]').click();
+    await p.locator('[data-dock] [data-create-form]').waitFor({ timeout: 3000 }).catch(() => {});
+    if ((await p.evaluate(layout)).dockState !== 'open' || (await p.locator('[data-dock] [data-create-form]').count()) !== 1) await fail('Add intent did not open the folded dock with its form');
+    await p.keyboard.press('Escape');
+    console.log(`ok add intent (${secs()}s) - Add intent opens the folded dock with the form`);
+    await p.evaluate(() => localStorage.removeItem('intentgraph.dock.folded'));
+    await p.close();
+  }
+  // an intent at 900 in the dock, and step 3: at 700 and 480 the sheet at the foot opened by a selection
+  for (const [w, h] of [[900, 900], [700, 900], [480, 900]]) {
+    const p = await ex(w, h);
+    const docked = w >= FROM_PX;
+    if ((await p.locator('[data-dock]').count()) !== (docked ? 1 : 0)) await fail(`at ${w} the dock is ${docked ? 'missing' : 'there'}`);
+    if (!(await clickNode(p, INTENT))) await fail(`at ${w} ${INTENT} is not drawn`);
+    await p.locator('[data-edit-panel]').waitFor({ timeout: 5000 });
+    await p.waitForTimeout(SETTLE_MS);
+    const sheet = await p.locator('[data-edit-panel]').getAttribute('data-sheet');
+    if (docked ? (await p.locator('[data-dock] [data-edit-panel]').count()) !== 1 : sheet !== 'true') await fail(`at ${w} the panel is not ${docked ? 'in the dock' : 'the sheet'} (data-sheet ${sheet})`);
+    await p.mouse.move(0, 0);
+    await frame(p, `intent-selected-${w}`);
+    console.log(`ok ${docked ? 'dock' : 'sheet'} ${w} (${secs()}s) - a selection shows ${docked ? 'in the dock' : 'the sheet at the foot'}`);
+    await p.close();
+  }
+  if (!(await stopServer(srv))) await fail('example server did not stop');
   if (errors.length) await fail(`page errors: ${errors.slice(0, 3).join(' | ')}`);
   await finish(true, `dock steps at 1440 and 900. ${numbers.join('; ')}. logs ${runDir}`);
 } catch (e) {

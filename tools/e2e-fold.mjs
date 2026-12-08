@@ -744,6 +744,9 @@ try {
     const proposals = shape.graph.nodes.filter((n) => n.inferred).length;
     if (proposals < REPO_MIN || proposals > REPO_MAX) await fail(`stop clause: this repo's copy shows ${proposals} proposals, the lane allows ${REPO_MIN} to ${REPO_MAX}`);
     const rp = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    // lane 20: the dock takes 380 px of the canvas at 1440, and with the legend open F at the smallest zoom no longer holds this repo's
+    // whole graph. these checks are about the folds, so they run with the dock folded to its rail, the canvas as wide as before less 28 px
+    await rp.addInitScript(() => localStorage.setItem('intentgraph.dock.folded', '1'));
     watch(rp, 'repo');
     await rp.goto(rsrv.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await rp.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });

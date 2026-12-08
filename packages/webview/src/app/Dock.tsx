@@ -48,6 +48,12 @@ function useFoldKey(): void {
       const target = e.target instanceof Element ? e.target : null;
       const typing = target?.closest('input, textarea, select, [contenteditable="true"]') != null;
       const ui = useUiStore.getState();
+      // folded, no panel is mounted to take Esc, so the dock clears the selection itself
+      if (e.key === 'Escape' && ui.panelPlace === 'dock' && ui.dockFolded && ui.menu === null && ui.renameId === null && !typing) {
+        const g = useGraphStore.getState();
+        if (g.nodes.some((n) => n.selected === true)) g.setGraph(g.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), g.edges);
+        return;
+      }
       if (!isDockKey(e, { typing, menuOpen: ui.menu !== null, renameOpen: ui.renameId !== null, place: ui.panelPlace }, DOCK_TUNING.foldKey)) return;
       e.preventDefault();
       ui.setDockFolded(!ui.dockFolded);

@@ -67,12 +67,12 @@ export function viewToShowPick(node: Box, view: View, canvas: { width: number; h
 }
 
 /**
- * lane 20: with the dock the canvas holds no panel, the dock is beside it. a person's click never moves the view.
+ * lane 20: with the dock the canvas holds no panel, the dock is beside it. a node the person pressed never moves the view.
  * a node the page picked (a count in the bar, Add intent, ?focus=, the next proposal) comes into the canvas only
  * when less than pickShowShare of it shows, and no room is kept for a panel
  */
-export function viewInDock(node: Box, view: View, canvas: { width: number; height: number }, pagePick: boolean): View | null {
-  if (!pagePick) return null;
+export function viewInDock(node: Box, view: View, canvas: { width: number; height: number }, byPage: boolean): View | null {
+  if (!byPage) return null;
   const free = freeArea(canvas, false);
   if (shareInside(node, view, free) >= PANEL_TUNING.pickShowShare) return null;
   return centreIn(free, node, view);
