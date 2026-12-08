@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawnBox, waitUntil } from './e2e-wait.mjs';
+import { cpuLoad, pageState, viewProblem } from './e2e-select-probe.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -47,6 +48,9 @@ const STEADY_OPEN_TARGET_MS = 800;
 // the lane's switch, read from the tuning. off gives back the full layout and the lane 18 checks are skipped
 const steadyBlock = /STEADY_TUNING = \{([\s\S]*?)\} as const/.exec(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'))?.[1] ?? '';
 const STEADY = /^\s*on: true,/m.test(steadyBlock);
+// lane 23 round 2's switch: the top level keeps its places through an accept. off skips its step
+const TOP_STAYS = STEADY && /^\s*topStays: true,/m.test(/LAYOUT_TUNING = \{([\s\S]*?)\} as const/.exec(readFileSync(join(root, 'packages', 'webview', 'src', 'graph', 'view-tuning.ts'), 'utf8'))?.[1] ?? '');
+const frames23 = join(root, '.runs', 'frames-lane23', 'round2');
 
 const fixture = join(root, 'tests', 'fixtures', 'live-workspace');
 const cli = join(root, 'packages', 'skill', 'src', 'live', 'cli.ts');
@@ -902,6 +906,8 @@ try {
       if (back18.worst > BACK_PX) await fail(`lane 18: closing ${iid} left a node ${back18.worst} px off home: ${back18.what}`);
       repoNote += `, lane 18 open moved ${m.moved} of ${m.others} others at most ${m.most} px, home back within ${back18.worst} px`;
     }
+    // lane 23 round 2, before the time bounds so a slow machine still shows it
+    if (TOP_STAYS) repoNote += `, ${await topLevelPlaces(browser, watch, rsrv)}`;
     if (median > OPEN_MEDIAN_MS) await fail(`repo copy: click to settled ${median} ms median of ${TIMED_RUNS}, limit ${OPEN_MEDIAN_MS}: ${times.join(', ')}`);
     repoNote += `, click to settled median ${median} ms of ${times.join(', ')}`;
     if (STEADY) repoNote += `, lane 18 target ${STEADY_OPEN_TARGET_MS} ms ${median <= STEADY_OPEN_TARGET_MS ? 'met' : 'not met'}`;
@@ -916,4 +922,117 @@ try {
   // a picture of every open page, so a crash can be read
   for (const [i, pg] of (browser ? browser.contexts().flatMap((c) => c.pages()) : []).entries()) await pg.screenshot({ path: join(runDir, `crash-${i}.jpg`), type: 'jpeg', quality: 70, timeout: 5000 }).catch(() => {});
   await fail(`crashed: ${err && err.stack ? err.stack.split('\n').slice(0, 3).join(' ') : err}`);
+}
+
+// lane 23 round 2: an accept moves no box outside its concept left or up. on the repo copy, both rows open and the view
+// fitted: 3 accepts by Enter in the concept with the most proposals and 2 in orchestration (or the next). on each the
+// concept keeps its x, y and width, every box outside it that moved is named, and the view moves only when the next pick
+// did not stand clear. live and fresh are compared after 1, 3 and 5 (printed, not bounded: a fresh load packs again).
+// then 5 undos give every place back, 0 px. --frames writes the round 2 frames to .runs/frames-lane23/round2
+async function topLevelPlaces(browser, watch, srv) {
+  const shape = await graphShape(srv.url);
+  const queueOf = (g, c) => g.graph.nodes.filter((n) => n.inferred && g.parents[n.id] === c).map((n) => n.id);
+  const concepts = shape.graph.nodes.filter((n) => n.kind === 'concept').map((n) => n.id).sort((a, b) => queueOf(shape, b).length - queueOf(shape, a).length);
+  const big = concepts[0];
+  const other = concepts.includes('concept-agent-orchestration') && big !== 'concept-agent-orchestration' && queueOf(shape, 'concept-agent-orchestration').length >= 2 ? 'concept-agent-orchestration' : concepts[1];
+  const order = [big, big, big, other, other];
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  watch(p, 'top-23');
+  // every drawn node's flow box from its transform, and the view
+  const read = () => p.evaluate(readPlaces);
+  const proposals = () => p.evaluate(() => document.querySelectorAll('.react-flow__node[data-id^="inferred:"]').length);
+  const openRows = async (page) => {
+    for (const c of [big, other]) {
+      const row = `[data-fold-row="${c}"]`;
+      await fitAll(page);
+      await page.locator(row).waitFor({ timeout: 30000 });
+      if ((await page.locator(row).getAttribute('aria-expanded')) === 'true') continue;
+      await page.locator(row).click();
+      await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-expanded') === 'true', row, { timeout: 30000 });
+      await settled(page);
+    }
+    await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+    await fitAll(page);
+  };
+  const start = async (page) => {
+    await page.goto(srv.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-fold-row]').length > 0, null, { timeout: 60000 });
+    await page.waitForTimeout(800);
+    await closeLegend(page);
+    await openRows(page);
+  };
+  const shot = async (name) => { if (wantFrames) { mkdirSync(frames23, { recursive: true }); await p.screenshot({ path: join(frames23, `${name}.jpg`), type: 'jpeg', quality: 88 }); } };
+  // boxes drawn in both reads that stand more than 1 px apart, with how far
+  const apart = (a, b) => Object.entries(b).filter(([id, q]) => a[id] && (Math.abs(a[id].x - q.x) > BACK_PX || Math.abs(a[id].y - q.y) > BACK_PX)).map(([id, q]) => ({ id, dx: Math.round(q.x - a[id].x), dy: Math.round(q.y - a[id].y) }));
+  await start(p);
+  const reads = [await stablePlaces(p)];
+  await shot('top-0-before');
+  const lines = [];
+  const fresh = [];
+  for (const [i, c] of order.entries()) {
+    const k = i + 1;
+    // the first of a concept: click its first drawn proposal. after that the page picks the next one (lane 19)
+    if (i === 0 || order[i - 1] !== c) {
+      const first = queueOf(await graphShape(srv.url), c).find((id) => id in reads[reads.length - 1]);
+      if (!first) await fail(`top level: no drawn proposal in ${c}`);
+      await titleClick(p, first);
+      await settled(p);
+      await p.waitForTimeout(800);
+      reads[reads.length - 1] = await stablePlaces(p);
+    }
+    const before = reads[reads.length - 1];
+    const picked = (await p.evaluate(() => document.documentElement.dataset.selected ?? '')).split(' ').filter(Boolean)[0];
+    if (!picked || !picked.startsWith('inferred:')) await fail(`top level: before accept ${k} the selection is ${picked}, want a proposal of ${c}`);
+    const stateBefore = await p.evaluate(pageState, picked);
+    const count = await proposals();
+    await p.keyboard.press('Enter');
+    await p.waitForFunction((n) => document.querySelectorAll('.react-flow__node[data-id^="inferred:"]').length < n, count, { timeout: 30000 }).catch(async () => fail(`top level: accept ${k} in ${c} did not take a proposal away`));
+    await p.waitForTimeout(1500);
+    const after = await stablePlaces(p);
+    reads.push(after);
+    const next = (await p.evaluate(() => document.documentElement.dataset.selected ?? '')).split(' ').filter(Boolean)[0] ?? null;
+    const why = viewProblem(stateBefore, await p.evaluate(pageState, next), next);
+    if (why) await fail(`top level: accept ${k} in ${c}: ${why}`);
+    const now = await graphShape(srv.url);
+    const inside = (id) => { let cur = id; for (let j = 0; j < 20 && cur; j++) { if (cur === c) return true; cur = now.parents[cur]; } return false; };
+    const outside = apart(before, after).filter((m) => !inside(m.id));
+    const leftUp = outside.filter((m) => m.dx < 0 || m.dy < 0);
+    const box = (r) => (r[c] ? `${r[c].x},${r[c].y} ${r[c].w}` : 'not drawn');
+    const missing = Object.keys(before).filter((id) => !id.startsWith('code_') && !(id in after) && !inside(id) && id !== picked);
+    lines.push(`accept ${k} in ${c}: ${outside.length} boxes outside moved (${outside.slice(0, 6).map((m) => `${m.id} ${m.dx},${m.dy}`).join(', ')}${outside.length > 6 ? ', ...' : ''}), ${leftUp.length} left or up, the concept ${box(before)} to ${box(after)}`);
+    console.log(`  ${lines[lines.length - 1]}`);
+    if (leftUp.length) await fail(`top level: accept ${k} in ${c} moved ${leftUp.length} boxes outside it left or up: ${leftUp.slice(0, 4).map((m) => `${m.id} ${m.dx},${m.dy}`).join(', ')}`);
+    if (missing.length) await fail(`top level: after accept ${k} in ${c} ${missing.length} boxes outside it are no longer drawn: ${missing.slice(0, 4).join(', ')}`);
+    if (box(before) !== box(after)) await fail(`top level: accept ${k} moved or widened ${c}: ${box(before)} to ${box(after)}`);
+    if (k === 1) await shot('top-1');
+    if (k === 5) await shot('top-5');
+    // live against a fresh page of the same graph with the same rows open: measured only
+    if ([1, 3, 5].includes(k)) {
+      const q = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      watch(q, `top-23-fresh-${k}`);
+      await start(q);
+      const f = await stablePlaces(q);
+      await q.close();
+      const both = Object.keys(f).filter((id) => id in after);
+      const off = apart(after, f);
+      const most = off.reduce((m, x) => Math.max(m, Math.abs(x.dx), Math.abs(x.dy)), 0);
+      fresh.push(`after ${k}: ${off.length} of ${both.length} drawn boxes elsewhere, at most ${most} px`);
+      console.log(`  fresh ${fresh[fresh.length - 1]}`);
+    }
+  }
+  // five undos: every place back where it stood before the first accept
+  await p.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+  for (let u = 1; u <= order.length; u++) {
+    const count = await proposals();
+    await p.keyboard.press('Control+z');
+    await p.waitForFunction((n) => document.querySelectorAll('.react-flow__node[data-id^="inferred:"]').length > n, count, { timeout: 30000 }).catch(async () => fail(`top level: undo ${u} did not bring a proposal back`));
+    await p.waitForTimeout(800);
+  }
+  await p.waitForTimeout(800);
+  const back = placesDiff(onlySpec(reads[0]), onlySpec(await stablePlaces(p)));
+  await p.close();
+  if (back.worst > BACK_PX) await fail(`top level: after 5 undos a node stands ${back.worst} px off: ${back.what}`);
+  const load = cpuLoad();
+  console.log(`ok top level (${secs()}s) - 5 accepts by Enter (${big} 3, ${other} 2), 0 boxes outside moved left or up, the concepts kept x, y and width, 5 undos back within ${back.worst} px. live against fresh ${fresh.join('; ')}. cpu ${load ?? '?'}%`);
+  return `top level 5 accepts 0 left or up, undo back within ${back.worst} px`;
 }
