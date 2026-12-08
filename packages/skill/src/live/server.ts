@@ -52,6 +52,8 @@ export interface LiveServer {
   readonly url: string;
   readonly port: number;
   version(): number;
+  /** the id of this start, in every graph event and in the whole graph */
+  boot(): string;
   close(): Promise<void>;
 }
 
@@ -127,6 +129,8 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
   let port = 0;
 
   let version = 0;
+  // one id per start: a page that sees another one knows the server restarted and its version numbers began again
+  const boot = randomBytes(8).toString('hex');
   let result: BuildGraphResult | null = null;
   let anchors: ReadonlyMap<string, NodeAnchors & { readonly file: string }> = new Map();
   let linked: LinkedFiles = { tests: new Set(), realized: new Set() };
@@ -173,13 +177,14 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     problems = graph.problems;
     version += 1;
     graph['_live_version'] = version;
+    graph['_live_boot'] = boot;
     const g = graph;
     graphText = null;
     const next = clock.span('diff', () => sentGraph(g, version));
     const patch = diffGraph(sent, next, g, tuning.patchMaxItems ?? LIVE_TUNING.patchMaxItems);
     sent = next;
     // with a patch the page applies it by id, without one it fetches /graph.json as before
-    const data = JSON.stringify(patch ? { version, patch } : { version });
+    const data = JSON.stringify(patch ? { boot, version, patch } : { boot, version });
     for (const c of clients) c.write(`event: graph\ndata: ${data}\n\n`);
     if (clock.on) clock.mark(`event v${version} ${patch ? 'patch' : 'whole'} ${Buffer.byteLength(data)} bytes`);
   };
@@ -314,7 +319,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     if (url.pathname === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'access-control-allow-origin': '*' });
       res.write(`retry: ${tuning.retryMs}\n\n`);
-      res.write(`event: graph\ndata: ${JSON.stringify({ version })}\n\n`);
+      res.write(`event: graph\ndata: ${JSON.stringify({ boot, version })}\n\n`);
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return;
@@ -513,6 +518,7 @@ export async function startLiveServer(opts: LiveServerOptions): Promise<LiveServ
     url: `http://${host}:${port}/`,
     port,
     version: () => version,
+    boot: () => boot,
     close: async () => {
       if (closed) return;
       closed = true;

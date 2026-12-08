@@ -46,7 +46,7 @@ import { dragHold } from '../graph/drag-hold.js';
 import { applyGraphUpdate, fetchGraphJson, loadGraphFromJson } from '../transport/graph-json-loader.js';
 import { pickInitialFit, readFocus, readLiveSource, type LiveSource } from '../transport/live-source.js';
 import { liveMark } from '../transport/live-timing.js';
-import { applyGraphEvents, readGraphEvent, type GraphEvent, type HeldGraph } from '../transport/graph-patch.js';
+import { applyGraphEvents, heldFrom, isRepeatEvent, readGraphEvent, type GraphEvent, type HeldGraph } from '../transport/graph-patch.js';
 
 declare global {
   interface Window {
@@ -78,7 +78,7 @@ function useLiveUpdates(live: LiveSource | null): void {
   useEffect(() => {
     if (!live) return undefined;
     let busy = false;
-    let seen = -1;
+    let seen: { boot?: string; version: number } | null = null;
     let stopped = false;
     let held: HeldGraph | null = null;
     let waiting: GraphEvent[] = [];
@@ -100,7 +100,7 @@ function useLiveUpdates(live: LiveSource | null): void {
           const envelope = patched ? patched.envelope : await fetchGraphJson(live.graphUrl);
           if (!stopped && (await applyGraphUpdate(envelope))) {
             const v = (envelope as unknown as { _live_version?: number })._live_version;
-            held = typeof v === 'number' ? { version: v, envelope } : null;
+            held = heldFrom(envelope);
             document.documentElement.dataset['graphVersion'] = String(v ?? '');
             useUiStore.getState().bumpGraphVersion();
           }
@@ -117,8 +117,9 @@ function useLiveUpdates(live: LiveSource | null): void {
       const read = readGraphEvent((ev as MessageEvent<string>).data);
       if (!read) return;
       liveMark(`event v${read.version}`);
-      if (read.version === seen) return;
-      seen = read.version;
+      // a new server start counts its versions from 1 again, so the start id is part of "seen"
+      if (isRepeatEvent(seen, read)) return;
+      seen = read.boot === undefined ? { version: read.version } : { boot: read.boot, version: read.version };
       waiting.push(read);
       void pull();
     });

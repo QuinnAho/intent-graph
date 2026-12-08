@@ -352,6 +352,9 @@ Left over 50 ms: the quiet window (100, a wait on purpose), the layout of an acc
 
 Reuse: JSON Patch (RFC 6902, `fast-json-patch`) skipped, its operations go by array index and the page holds nodes by id, and it would be a new dependency. A list of puts and drops by id is 30 lines on each side. The parse cache of the builder (`parser/cache.ts`) was looked at and kept as it is, the cache here is one level up (what a file gave, not its tree).
 
+Fault found by the verifier: a restarted server counts its versions from 1 again, so the page skipped the hello event when its version equalled the last one seen, never fetched the new graph, and the next patch (base 2) landed on the old graph, which left a wrong title until a reload.
+Fix: the server makes a start id once per start, carried by every graph event and by the whole graph as `_live_boot`. The page keeps it with the graph it holds, skips an event only when start id and version both repeat, and fetches the whole graph when an event's start id differs. `e2e-live` has a restart step for it.
+
 ## Results
 
 ## Orchestrator's check

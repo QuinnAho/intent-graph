@@ -1,7 +1,7 @@
 // lane 22 part d: the graph event carries what changed by id, and the page applies it.
 // after any sequence of changes on disk, the graph the page holds by patches alone must equal
 // the live graph composed fresh from a whole build, node for node and wire for wire.
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -208,4 +208,54 @@ describe('changes by id on the wire', () => {
     expect(readGraphEvent('{"version":7,"patch":{"base":6}}')).toEqual({ version: 7, patch: null });
     expect(readGraphEvent('not json')).toBeNull();
   });
+});
+
+// the start id: a restarted server counts versions from 1 again, so every event and the whole graph say which start they are of
+describe('start id of the live server', () => {
+  it('two starts give different ids, and the hello event, a change event and the whole graph carry the same one', async () => {
+    const { startLiveServer } = await import('../src/live/server.js');
+    const dir = workspace();
+    mkdirSync(join(dir, 'web'), { recursive: true });
+    writeFileSync(join(dir, 'web', 'index.html'), '<html><head></head><body></body></html>');
+    const a = await startLiveServer({ root: dir, port: 0, webDir: join(dir, 'web') });
+    const b = await startLiveServer({ root: dir, port: 0, webDir: join(dir, 'web') });
+    const ctl = new AbortController();
+    try {
+      expect(a.boot()).toMatch(/^[0-9a-f]{16}$/);
+      expect(a.boot()).not.toBe(b.boot());
+      const res = await fetch(`${a.url}events`, { signal: ctl.signal });
+      const reader = res.body!.getReader();
+      const dec = new TextDecoder();
+      let text = '';
+      // one read stays pending across polls, so a read that lost the race is not dropped
+      let pending: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
+      const until = async (n: number): Promise<string[]> => {
+        const end = Date.now() + 20000;
+        while (Date.now() < end) {
+          const datas = [...text.matchAll(/event: graph\ndata: (.*)\n/g)].map((m) => m[1]!);
+          if (datas.length >= n) return datas;
+          pending ??= reader.read();
+          const r = await Promise.race([pending, new Promise<null>((ok) => setTimeout(() => ok(null), 500))]);
+          if (r) {
+            pending = null;
+            if (!r.done) text += dec.decode(r.value);
+          }
+        }
+        return [];
+      };
+      const hello = await until(1);
+      expect(readGraphEvent(hello[0]!)?.boot).toBe(a.boot());
+      const file = join(dir, 'spec', 'intents', 'adds-numbers.md');
+      writeFileSync(file, readFileSync(file, 'utf8').replace('title: Adding two numbers gives their sum', 'title: Adding two numbers, start id test'));
+      const datas = await until(2);
+      expect(datas.length).toBeGreaterThanOrEqual(2);
+      expect(readGraphEvent(datas[1]!)?.boot).toBe(a.boot());
+      const whole = (await (await fetch(`${a.url}graph.json`)).json()) as Record<string, unknown>;
+      expect(whole['_live_boot']).toBe(a.boot());
+    } finally {
+      ctl.abort();
+      await a.close();
+      await b.close();
+    }
+  }, 40000);
 });

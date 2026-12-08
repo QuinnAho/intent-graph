@@ -26,12 +26,16 @@ export interface GraphPatch {
 
 /** what a graph event says: its version, and the patch from the version before when the server sent one */
 export interface GraphEvent {
+  /** the id of the server start that sent it. absent from an older server, then the version alone counts */
+  readonly boot?: string;
   readonly version: number;
   readonly patch: GraphPatch | null;
 }
 
 /** the graph the page holds and the version it is */
 export interface HeldGraph {
+  /** the server start the graph came from, when the server says */
+  readonly boot?: string;
   readonly version: number;
   readonly envelope: GraphJsonEnvelope;
 }
@@ -50,7 +54,23 @@ export function readGraphEvent(data: string): GraphEvent | null {
   if (!isObject(v) || typeof v['version'] !== 'number' || !Number.isFinite(v['version'])) return null;
   const p = v['patch'];
   const patch = isObject(p) && typeof p['base'] === 'number' && isList(p['nodes']) && isList(p['edges']) && isObject(p['set']) && Array.isArray(p['unset']) ? (p as unknown as GraphPatch) : null;
-  return { version: v['version'], patch };
+  const boot = v['boot'];
+  return typeof boot === 'string' && boot !== '' ? { boot, version: v['version'], patch } : { version: v['version'], patch };
+}
+
+/** the start id and version of what a graph says it is, read from the whole graph the page fetched */
+export function heldFrom(envelope: GraphJsonEnvelope): HeldGraph | null {
+  const e = envelope as unknown as { _live_version?: unknown; _live_boot?: unknown };
+  if (typeof e._live_version !== 'number') return null;
+  return typeof e._live_boot === 'string' ? { boot: e._live_boot, version: e._live_version, envelope } : { version: e._live_version, envelope };
+}
+
+/**
+ * true when the event is the one the page saw last: the same start and the same version.
+ * a new start counts its versions from 1 again, so the version alone does not tell.
+ */
+export function isRepeatEvent(last: { readonly boot?: string; readonly version: number } | null, ev: GraphEvent): boolean {
+  return last !== null && last.version === ev.version && last.boot === ev.boot;
 }
 
 const idOf = (x: unknown): string | null => (isObject(x) && typeof x['id'] === 'string' ? x['id'] : null);
@@ -91,7 +111,8 @@ export function applyGraphPatch(held: HeldGraph, version: number, patch: GraphPa
   for (const [k, v] of Object.entries(patch.set)) next[k] = v;
   next['nodes'] = nodes;
   next['edges'] = edges;
-  return { version, envelope: next as unknown as GraphJsonEnvelope };
+  const out = next as unknown as GraphJsonEnvelope;
+  return held.boot === undefined ? { version, envelope: out } : { boot: held.boot, version, envelope: out };
 }
 
 /**
@@ -103,6 +124,8 @@ export function applyGraphEvents(held: HeldGraph | null, events: ReadonlyArray<G
   if (!held || events.length === 0) return null;
   let at: HeldGraph | null = held;
   for (const ev of events) {
+    // a patch never lands on a graph of another server start
+    if (ev.boot !== undefined && ev.boot !== at?.boot) return null;
     if (!ev.patch || !at) return null;
     if (ev.version <= at.version) continue;
     at = applyGraphPatch(at, ev.version, ev.patch);
