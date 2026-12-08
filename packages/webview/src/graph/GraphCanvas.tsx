@@ -37,7 +37,7 @@ import { ContextMenu } from './ContextMenu.js';
 import { HoverNodeContext, PinContext } from './edges/wire-context.js';
 import { planWires } from './edges/wire-plan.js';
 import { WireEdge } from './edges/WireEdge.js';
-import { viewToClearPanel } from './keep-in-view.js';
+import { viewToClearPanel, viewToShowPick } from './keep-in-view.js';
 import { dragHold } from './drag-hold.js';
 import { calmHoverUntilMove } from './drop-calm.js';
 import { minimapShown } from './overview-model.js';
@@ -124,7 +124,9 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
         if (!inner || !width || !height) return;
         box = { x: inner.internals.positionAbsolute.x, y: inner.internals.positionAbsolute.y, width, height };
       }
-      const next = viewToClearPanel(box, view, { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
+      // lane 23: the next proposal the page picked after a press (lane 19) moves the view only when less than half of it shows
+      const rule = useUiStore.getState().pagePick === id ? viewToShowPick : viewToClearPanel;
+      const next = rule(box, view, { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
       if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
     }, PANEL_TUNING.settleMs);
     return () => window.clearTimeout(frame);
@@ -132,7 +134,7 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
   return null;
 }
 
-// lane 18: a node the page just picked (an accept) moves clear of the panel as soon as it is measured.
+// lane 18: a node the page just picked (an accept) moves clear of the panel as soon as it is measured, lane 23: only when less than half of it shows.
 // the layout that brought it can put it out of view, and an undrawn node can be neither seen nor clicked
 function KeepPickInView(): null {
   const rf = useReactFlow();
@@ -152,7 +154,7 @@ function KeepPickInView(): null {
         return;
       }
       const box = { ...inner.internals.positionAbsolute, width, height };
-      const next = viewToClearPanel(box, rf.getViewport(), { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
+      const next = viewToShowPick(box, rf.getViewport(), { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
       if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
     };
     go(PANEL_TUNING.pickFrames);

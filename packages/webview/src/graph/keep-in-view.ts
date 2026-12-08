@@ -42,3 +42,21 @@ export function viewToClearPanel(node: Box, view: View, canvas: { width: number;
     y: free.y + free.height / 2 - (node.y + node.height / 2) * zoom,
   };
 }
+
+/** the share of a node's box, 0 to 1, that lies inside a screen area at this view */
+export function shareInside(node: Box, view: View, area: Box): number {
+  const left = node.x * view.zoom + view.x;
+  const top = node.y * view.zoom + view.y;
+  const w = node.width * view.zoom;
+  const h = node.height * view.zoom;
+  if (w <= 0 || h <= 0) return 0;
+  const across = Math.max(0, Math.min(left + w, area.x + area.width) - Math.max(left, area.x));
+  const down = Math.max(0, Math.min(top + h, area.y + area.height) - Math.max(top, area.y));
+  return (across * down) / (w * h);
+}
+
+/** lane 23: a node the page picked (an accept) moves the view only when less than pickShowShare of it shows in the free area. a person's click keeps viewToClearPanel */
+export function viewToShowPick(node: Box, view: View, canvas: { width: number; height: number }, sheet = false): View | null {
+  if (shareInside(node, view, freeArea(canvas, true, sheet)) >= PANEL_TUNING.pickShowShare) return null;
+  return viewToClearPanel(node, view, canvas, sheet);
+}

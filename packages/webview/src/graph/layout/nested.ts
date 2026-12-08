@@ -8,7 +8,8 @@ import type { Edge, Node } from '@xyflow/react';
 
 import type { LayoutEdgeInput, LayoutNodeInput, LayoutPosition } from './layout-protocol.js';
 
-export type RunLayout = (nodes: LayoutNodeInput[], edges: LayoutEdgeInput[]) => Promise<LayoutPosition[]>;
+/** inBox is true for the level inside a parent, false for the top level of the block */
+export type RunLayout = (nodes: LayoutNodeInput[], edges: LayoutEdgeInput[], inBox?: boolean) => Promise<LayoutPosition[]>;
 
 export interface NestedTuning {
   /** space between a parent's border and its children */
@@ -97,7 +98,7 @@ export async function layoutNested(
       const memberIds = new Set(inBand.map((m) => m.id));
       const layoutNodes = inBand.map((m) => ({ id: m.id, ...(sizes.get(m.id) ?? sizeOf(m)) }));
       const layoutEdges = hoistEdges(memberIds, edges, parentOf);
-      const placed = await run(layoutNodes, layoutEdges);
+      const placed = await run(layoutNodes, layoutEdges, nested);
       for (const p of placed) {
         const box = layoutNodes.find((l) => l.id === p.id);
         const y = p.y + top;
