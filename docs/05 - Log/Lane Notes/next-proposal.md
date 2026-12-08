@@ -2,7 +2,7 @@
 lane: next-proposal
 branch: next-proposal
 worktree: .wt/next-proposal
-status: go, starts when the polish round of lane 18 is on day-2
+status: on day-2 since 2026-12-08 (merge d0c76ce), not on main
 go: owner, 2026-12-07 (call 16 of the Board)
 ---
 # Lane 19: next after accept
@@ -157,6 +157,45 @@ Looked at before the start, the builder adds what it finds:
 - Once each, all pass: nested, wires, glance, live, edit, drift-marks, agents, agents-view.
 - Frames in `.runs/frames-lane19/` (not in git): before the first accept, after the first, after the third, after the last, 1440 by 900, same view.
 
-## Results
-
 ## Orchestrator's check
+
+Gates, each on a committed head, the CPU load written beside every run:
+
+| Head | Runs | Result |
+|---|---|---|
+| `aba6732`, the build | verify, fold 5, nested 2, readable 5, inferred 5, seven other scripts once | 24 of 25, 740 tests. The fail: `e2e-nested`, "the title moved 482 px on open" |
+| the same head and its base | `e2e-nested` 10 times each | 9 of 10 on both, the same line. Not the lane's fault, fixed apart: the last section of [[steady-boxes]] |
+| `602f4d0`, the sheet fix | verify, fold 2, nested 1, readable 3, five other scripts once | 12 of 12, 741 tests |
+| `d0c76ce`, merged into `day-2` with the jump fix | verify, fold 2, nested 3, readable 5, inferred 2, seven other scripts once | 20 of 20 runs, 742 tests |
+
+A fresh verifier ran 21 held-back checks on the real page at `aba6732`, on a copy of the example with 8 proposals whose titles run from 29 to 87 characters: 10 pass, 3 fail, 4 measured, 4 not proven.
+
+| Check | Verdict | Numbers |
+|---|---|---|
+| Five by key | pass | each time exactly one node is selected, the one that stood under the accepted one. 5 files on disk |
+| Five clicks at one spot | fail at 480 px, fixed in `602f4d0` | 1440 px: 5 of 5, the button moved 0 px. 480 px: 3 of 5, the button moved 32 to 41 px between presses. Cause: the notice after an accept is 50 to 87 px high and shrank the area the sheet hung in. Now 0 px and 5 of 5, held by a step of `e2e-readable` |
+| The view stays | fail, open | zoom never changed. The view moved 528 px sideways on accepts 2 and 4, and 476 px on the first press |
+| The last in the list, then to empty | pass | the one above is selected. At the end nothing is selected, the focus is on the concept and the fold row is gone |
+| Dismiss three times | pass | each selects the next, no file written |
+| Undo by click and by key | pass | the proposal is back at its place in the order and selected, the file is gone |
+| Edit title, then Enter | measured | the next proposal is selected, as rule 8 says |
+| Add by hand | pass inside the window | outside the window not proven |
+| Two clicks 120 ms apart | pass | 1 accepted |
+| Enter 5 times, 150 ms apart | measured | 5 accepted, each on a card drawn as selected at the press, no console error, no overlap |
+| An accept the server refuses | pass | the proposal is still there and selected again, the toast says nothing was saved, no file, the dim is gone |
+| Press to the next one drawn as selected | met | medians 15.9 and 15.3 ms, worst 22 ms, CPU 14 to 25 percent. Press to the accepted one gone: 336 to 358 ms |
+| Read only | pass | the three buttons are disabled, keys and forced clicks do nothing |
+| Scope and removed asserts | pass | four files outside the list, all named above. No dependency, nothing under `spec/`. Each removed assert has one for the new rule in its place |
+| Tab when not drawn | pass | on this repo all 16 proposals of the largest concept are reached and Shift+Tab from the first lands on its own row. One view move of 542 px at the sixth stop |
+| No pan to a new intent outside the window, keyboard only from start to end, an open intent beside, other concepts | not proven | the wheel zooms in the script's setup, and time |
+
+Why the view moved, from a probe at `602f4d0` that logged every call that sets the view: it is not the lane's selection code. The first layout is worked out again after each accept and gives the concept another shape at some counts (498 to 938 px wide on the second accept, back on the fourth), and `PanelClear` then pans to get the whole box clear, where rule 15 says half. The numbers are in the builder notes above and in [[Known]]. It is call 26 of the [[Board]].
+
+Frames, kept with the run records of 2026-12-08 and not in git. Seen by the orchestrator:
+
+- After the first accept, 1440 by 900: **works**. The second proposal has the ring, the panel shows it with Accept where it was, the toast names the file with Undo, nothing else moved.
+- After the last accept of the concept: the selection **works** (the concept has the ring, the panel is closed). **Not yet** for places: the eight intents now stand in two columns and the box is about twice as wide as before.
+- The verifier's frame after the first accept, long titles, 1440 by 1500: **works**, the next card is selected and its text fills the panel.
+- Not seen: the narrow sheet after its fix.
+
+Merged into `day-2` as `d0c76ce` on 2026-12-08. Not on `main`.

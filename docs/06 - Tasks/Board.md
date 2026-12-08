@@ -15,34 +15,34 @@ The owner on 2026-12-07, paraphrased: this grows into the next IDE, and it has t
 
 | Lane | What | Status |
 |---|---|---|
-| 19 next after accept | After an accept or a dismiss the next proposal of that concept is selected and the view stays where it is, the way a triage list works. Five presses of one key, or five clicks at one spot, settle five proposals | go on 2026-12-07 (call 16). Next. Note: [[next-proposal]] |
+| 19 next after accept | After an accept or a dismiss the next proposal of that concept is selected at the press and the view stays, the way a triage list works. Five presses of one key, or five clicks at one spot, settle five proposals | on `day-2` since 2026-12-08 (merge `d0c76ce`), not on `main`. Not right yet: the places jump when an accept makes the concept change shape (call 26). Note: [[next-proposal]] |
 | 20 docked details | The details panel gets room of its own at the right of a wide window, so a click selects, the panel shows it and the graph never moves. A narrow window keeps the sheet at the foot | go on 2026-12-07 (call 17). After the speed lane, before lane 15, which builds into the panel. It is the first panel of an editor-style layout. Note: [[details-dock]] |
 | 21 quiet marks | A node shows a mark only when it says something. "pending" is no mark on the node, and the bar, the legend and the panel still say it | go on 2026-12-07 (call 18). Small, touches other files than 19 and 20. Note: [[quiet-marks]] |
 | 22 fast click | A click answers in 100 ms and the page settles in well under a second: profile, React Flow 13, unchanged nodes stay the same object, changes sent by id, a budget check in the gate | go on 2026-12-07 (call 22). After lanes 19 and 21, before lane 20. The note is not written yet |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after lane 20. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Handoff (2026-12-07, about 1:30 AM)
+### Handoff (2026-12-08, about 3:30 AM)
 
-- `main` and `day-2` are at the same commit, pushed. In since 2026-12-06: the second half of lane 14, lane 18 and its polish round (merge `fd44dd8`, 728 tests).
-- The verifier of the polish round: 4 pass, 4 fail, 2 measured. The fails are small and listed in [[Known]]: a 42 px gap after one push, the column cut by 34 px in a 700 px window, Tab reaching only drawn proposals, and the off switch not giving back the old unfolded layout. The table is in [[steady-boxes]].
-- Not run: `e2e-extension`. VS Code on the dev PC has an update waiting and will not start a second window until it restarts. Nothing in the extension or its script changed since its last pass.
-- The owner on 2026-12-07: this grows into the next IDE, it needs a system that builds it, and it has to be fast. The thinking, three research passes and the calls are in [[2026-12-07 Next IDE - Approaches]]. Nothing of it is decided.
-- Pruned on the owner's word: 11 merged worktrees and 13 merged branches, here and on the remote. Left: `.wt/steady-boxes` (a graph server runs from it) and three locked files in each old folder under `.wt` until that server stops.
+- `day-2` is ahead of `main` and pushed. On it and not on `main`: the proposed [[0034-a-graph-first-ide-on-things-that-last]] with its research notes, lane 19 (merge `d0c76ce`) and the fix of the first open jump (merge `98fa3b2`). `main` is where it was on 2026-12-07 and moves on the owner's word.
+- Lane 19, gate on the merged head: 20 of 20 runs, 742 tests. Its verifier: 10 pass, 3 fail, 4 measured, 4 not proven of 21. One fail is fixed (clicks at one spot in a narrow window), one is open (call 26), the rest is in [[Known]]. The table and the frames are in [[next-proposal]].
+- `e2e-nested` failed about 1 run in 10 with "the title moved 482 px on open", on `main` too. Found by a probe and fixed with one call: the last section of [[steady-boxes]].
+- Not run: `e2e-extension`. VS Code on the dev PC has an update waiting and will not start a second window until it restarts.
+- ADR 0034 waits for the owner's yes. No lane builds on it before that.
 
 Nothing the orchestrator started is running. No lane is in work.
 
 Next, in order:
 
-1. Lane 19, next after accept ([[next-proposal]]), then lane 21, quiet marks ([[quiet-marks]]). The held-back checks of lanes 19, 20 and 21 are with the run records of 2026-12-07.
-2. The speed lane, if the owner says yes to call 22.
+1. Lane 21, quiet marks ([[quiet-marks]]). The held-back checks of lanes 20 and 21 are with the run records of 2026-12-07.
+2. Call 26 if the owner says yes, then lane 22, the fast click. Its note and its held-back checks are not written yet.
 3. Lane 20, the docked panel ([[details-dock]]), then lane 15.
-4. Delete `.wt/steady-boxes` and what is left under `.wt` once nothing runs from there. Run `e2e-extension` after VS Code has restarted.
+4. Delete the merged worktrees `.wt/next-proposal`, `.wt/first-open-jump` and `.wt/steady-boxes` with their branches, and what is left under `.wt`, once nothing runs from there. Run `e2e-extension` after VS Code has restarted.
 
 Also open:
 
 - Extension leftovers with no lane yet: a status bar item, the editor's theme, a stable address per workspace, the line above a bound function (needs call 3).
 
-Open for the owner: the calls below. Call 3 unblocks the most. The two intents that were moved to another concept on 2026-11-29 are saved as one commit on the branch `model-port`, pushed. Nobody but the owner should merge or drop it.
+Open for the owner: the calls below. A yes on ADR 0034 and call 3 unblock the most. The two intents that were moved to another concept on 2026-11-29 are saved as one commit on the branch `model-port`, pushed. Nobody but the owner should merge or drop it.
 
 ## Waiting on the owner
 
@@ -67,6 +67,8 @@ Calls 16 to 19 were settled by the owner on 2026-12-07, each as recommended: aft
 Calls 20 to 23 and 25 were answered with one yes by the owner on 2026-12-07, read as the recommended side of each, with a steer on top (above, under "Lanes with a go"): the road is by layers with the editor extension first, the product sentence stands, the speed lane comes before the dock, and the parked scaffolds go when the harness layer starts. The one-day protocol test of call 23 is now wider: drive one lane through an open harness and through the agent protocol, and compare what each lets us see and steer. The road and the steer wait as a proposed ADR for the owner's yes.
 
 24. **Ten branches of the first night** (`blueprint-wires`, `brain-overhaul`, `drift-check`, `drift-marks`, `edit-polish`, `harness`, `live-graph`, `night-1`, `vault-notes`, `visual-edit`). Their work reached `main` in other commits and git cannot show that. The owner said yes to deleting them, and the delete was refused by the session's safety check because they are not merged. They are saved in one bundle file with the run records of 2026-12-07. Open: the owner runs the delete, or keeps them.
+26. **Places that stay put through an accept.** Lane 19 keeps the view still, but the first layout is worked out again after every accept, and at some counts it gives the concept another shape. With 8 proposals the concept went from 498 to 938 px wide on the second accept and back on the fourth, the intents changed columns, and a pan rule then moved the view 528 px to keep the next proposal clear of the panel. Recommended: yes, as a small lane before the fast click, the way lane 18 did it for an unfold: a new intent takes its place by arithmetic, the concept changes shape only when it has to, and the page's own pick pans only when less than half of it shows. Numbers in [[next-proposal]].
+
 ## Next, not started (each needs a go)
 
 1. Proposed anchors on the graph: a lane proposes which code and tests each intent maps to, shows them dashed, and the owner confirms each one on the canvas (needs call 4).
