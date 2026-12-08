@@ -146,6 +146,9 @@ try {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
   const markOf = (id) => page.evaluate((nid) => document.querySelector(`.react-flow__node[data-id="${nid}"] [data-check-status]`)?.getAttribute('data-check-status') ?? null, id);
   const waitMark = (id, want, ms) => page.waitForFunction(([nid, w]) => document.querySelector(`.react-flow__node[data-id="${nid}"] [data-check-status]`)?.getAttribute('data-check-status') === w, [id, want], { timeout: ms });
+  // lane 21: a node with no check linked draws no mark, its status is on the node body
+  const statusOf = (id) => page.evaluate((nid) => document.querySelector(`.react-flow__node[data-id="${nid}"] [data-node-check-status]`)?.getAttribute('data-node-check-status') ?? null, id);
+  const waitStatus = (id, want, ms) => page.waitForFunction(([nid, w]) => document.querySelector(`.react-flow__node[data-id="${nid}"] [data-node-check-status]`)?.getAttribute('data-node-check-status') === w, [id, want], { timeout: ms });
   try {
     await waitMark('intent-adds-numbers', 'verified', 30000);
     await waitMark('intent-greets-by-name', 'verified', 5000);
@@ -153,12 +156,14 @@ try {
     await fail(`start marks wrong: adds=${await markOf('intent-adds-numbers')} greets=${await markOf('intent-greets-by-name')}`);
   }
   const unlinked = await markOf('intent-has-no-checks');
-  if (unlinked !== 'pending') await fail(`unlinked node shows ${unlinked}, want pending`);
+  const unlinkedStatus = await statusOf('intent-has-no-checks');
+  if (unlinked !== null) await fail(`unlinked node shows a ${unlinked} mark, want no mark`);
+  if (unlinkedStatus !== 'pending') await fail(`unlinked node's status is ${unlinkedStatus}, want pending`);
   const warn = await page.evaluate(() => document.querySelector('.react-flow__node[data-id="constraint-bad-anchor"] [data-warnings]')?.getAttribute('data-warnings') ?? null);
   if (!warn || Number(warn) < 1) await fail('bad anchor node shows no warning');
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(runDir, '01-live-start.jpg'), type: 'jpeg', quality: 82 });
-  console.log(`ok marks (${secs()}s) - verified, verified, pending, ${warn} warnings on the bad anchor`);
+  console.log(`ok marks (${secs()}s) - verified, verified, no mark on the unlinked node (status ${unlinkedStatus}), ${warn} warnings on the bad anchor`);
 
   // 4 pan, select, then edit a title. label must change in 3 s, same page, same viewport.
   await page.mouse.move(640, 700);
@@ -233,7 +238,7 @@ try {
   try {
     await page.waitForFunction(() => document.querySelector('[data-bar-count="problems"]')?.getAttribute('data-count') === '0', null, { timeout: PROBLEM_LIMIT_MS });
     await page.locator('[aria-label="spec problems"]').waitFor({ state: 'detached', timeout: PROBLEM_LIMIT_MS });
-    await waitMark('intent-has-no-checks', 'pending', PROBLEM_LIMIT_MS);
+    await waitStatus('intent-has-no-checks', 'pending', PROBLEM_LIMIT_MS);
   } catch {
     await fail('problem did not clear or the node did not come back after the fix');
   }

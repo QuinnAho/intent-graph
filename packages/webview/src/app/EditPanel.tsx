@@ -19,7 +19,8 @@ import { inferredOf, inferredWords, sameAsLabel, type InferredInfo } from './inf
 import { useSettledId } from './use-settled-id.js';
 import { isDirty, isSaveKey, kindsProblem, pickEditNode, titleProblem, toggleKind, type Draft } from './edit-model.js';
 import { CREATE_TUNING } from './edit-tuning.js';
-import { PANEL_TUNING } from '../graph/view-tuning.js';
+import { MARK_TUNING, PANEL_TUNING } from '../graph/view-tuning.js';
+import { NO_CHECK_HOW, NO_CHECK_WORDS, nodeMark, pendingTitle } from './glance-model.js';
 import { sheetTopPx } from './next-proposal-model.js';
 
 const PANEL: CSSProperties = {
@@ -180,6 +181,7 @@ function NodeEditor(props: { node: Node }): JSX.Element {
   const panelStyle = usePanelStyle();
   const { node } = props;
   const data = node.data as { kind?: string; checkStatus?: CheckStatus; statusReasons?: ReadonlyArray<string>; drift?: DriftInfo; warnings?: ReadonlyArray<string> };
+  const panelMark = nodeMark(data.checkStatus, data.statusReasons, MARK_TUNING.quietPending);
   const config = useUiStore((s) => s.editConfig);
   const graphVersion = useUiStore((s) => s.graphVersion);
   const [loaded, setLoaded] = useState<EditableNode | null>(null);
@@ -331,7 +333,18 @@ function NodeEditor(props: { node: Node }): JSX.Element {
       <NoteBox note={note} />
       <section>
         <h3 style={SECTION_TITLE}>Checks</h3>
-        <div style={ROW}>{data.checkStatus ? <StatusMark status={data.checkStatus} /> : <span style={MUTED}>no check status</span>}</div>
+        <div style={ROW}>
+          {panelMark ? (
+            <StatusMark status={panelMark} />
+          ) : data.checkStatus ? (
+            // lane 21: no mark on the node, so the panel says it in words
+            <span data-no-check="" title={pendingTitle(data.statusReasons)}>
+              <strong style={{ fontWeight: 600 }}>{NO_CHECK_WORDS}.</strong> <span style={MUTED}>{NO_CHECK_HOW}</span>
+            </span>
+          ) : (
+            <span style={MUTED}>no check status</span>
+          )}
+        </div>
         {data.statusReasons && data.statusReasons.length > 0 ? (
           <ul style={{ ...LIST, marginTop: '6px' }} data-status-reasons="">
             {data.statusReasons.map((r) => (

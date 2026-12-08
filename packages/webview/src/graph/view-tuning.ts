@@ -108,6 +108,12 @@ export const OVERVIEW_TUNING = {
   minimapMargin: 12,
 } as const;
 
+// status marks on nodes (lane 21)
+export const MARK_TUNING = {
+  // a pending node with no check linked draws no mark, the bar and the panel say it in words. off brings the mark back on every pending node
+  quietPending: true,
+} as const;
+
 // wires and pins, blueprint style (adr 0031). see docs/03 - Research/2026-11-27 Blueprint Style Graph.md
 export const WIRE_TUNING = {
   // forward wire: control offset is half the run, held between these
