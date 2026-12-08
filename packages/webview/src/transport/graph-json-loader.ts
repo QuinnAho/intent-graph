@@ -189,7 +189,9 @@ export async function applyGraphUpdate(envelope: GraphJsonEnvelope): Promise<boo
   const folded = decorate(merged.nodes);
   // a fold row that came or went changes a concept's size, so that needs a layout too. so does an open intent whose code changed.
   const rowsMoved = foldShape(prev.nodes) !== foldShape(folded) || nestShape(prev.nodes) !== nestShape(folded);
-  const placed = merged.needsLayout || rowsMoved ? await applyLayout(folded, edges) : keepBoxPlace(prev.nodes, folded);
+  // react flow wants a parent before its children, and the server lists them in its own order: a child first is drawn
+  // at the place it would have with no concept for a frame, 470 px left of its place. the layout path sorts already
+  const placed = merged.needsLayout || rowsMoved ? await applyLayout(folded, edges) : parentsFirst(keepBoxPlace(prev.nodes, folded));
   useGraphStore.getState().setGraph(placed, edges);
   // lane 14: the lanes, after the nodes, so a kept pick reads the marks this update brought
   useAgentsStore.getState().setAgents(readAgents(envelope), placed);

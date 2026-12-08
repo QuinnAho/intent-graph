@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useGraphStore } from '../src/store/graph-slice.js';
-import { loadGraphFromJson } from '../src/transport/graph-json-loader.js';
+import { applyGraphUpdate, loadGraphFromJson } from '../src/transport/graph-json-loader.js';
 
 // Mock the layout module so tests don't need to spin up a Worker.
 vi.mock('../src/graph/layout/index.js', () => ({
@@ -180,5 +180,23 @@ describe('loadGraphFromJson — edge deduplication', () => {
     const state = useGraphStore.getState();
     expect(state.edges.length).toBe(2);
     expect(new Set(state.edges.map((e) => e.id)).size).toBe(2);
+  });
+});
+
+describe('applyGraphUpdate — a parent comes before its children', () => {
+  // a live update that adds or removes nothing keeps every place and skips the layout. the server lists
+  // a child before its concept, and react flow draws a child at the place it would have with no parent
+  // for a frame when the array holds it first: the first open jump of e2e-nested (482 px, the concept's offset)
+  it('hands the store the concept before the intents inside it, when the server listed them the other way', async () => {
+    const childFirst = { ...validEnvelope, nodes: [validEnvelope.nodes[2]!, validEnvelope.nodes[0]!, validEnvelope.nodes[1]!] };
+    await loadGraphFromJson({ payload: childFirst });
+    const order = (): string[] => useGraphStore.getState().nodes.map((n) => n.id);
+    expect(order().indexOf('concept-bar')).toBeLessThan(order().indexOf('intent-baz'));
+    const placesBefore = useGraphStore.getState().nodes.map((n) => [n.id, n.position.x, n.position.y]).sort();
+
+    expect(await applyGraphUpdate(childFirst)).toBe(true);
+    expect(order().indexOf('concept-bar')).toBeLessThan(order().indexOf('intent-baz'));
+    // nothing moved: the update only changed the order the store holds
+    expect(useGraphStore.getState().nodes.map((n) => [n.id, n.position.x, n.position.y]).sort()).toEqual(placesBefore);
   });
 });
