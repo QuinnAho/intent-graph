@@ -2,7 +2,7 @@
 lane: fast-click
 branch: fast-click
 worktree: .wt/fast-click
-status: go, starts after lanes 21 and 23
+status: parts A, B and D on day-2 since 2026-12-08 (merge f9df833), not on main. part C on the branch flow-13
 go: owner, 2026-12-07 (call 22 of the Board)
 ---
 # Lane 22: the fast click
@@ -316,4 +316,77 @@ Fix: the server makes a start id once per start, carried by every graph event an
 
 ## Results
 
+Parts A, B and D are on `day-2` since 2026-12-08 (merge `f9df833`). Part C is built on the branch `flow-13` and waits for its own gate and verifier.
+
+This repo's own graph, 2838 nodes, medians of `tools/e2e-speed.mjs`, before the lane and after parts A, B and D. The counts are the same on a busy and a quiet machine, the times are not.
+
+| What | Before | After | Target |
+|---|---|---|---|
+| A select, press to drawn | 702 ms, 2861 node renders | 17 ms, 2 to 4 | 100 ms, met |
+| An unfold | 1417 ms, 2879 | 72 ms, 19 | 400 ms, met |
+| A fold | 1309 ms, 2861 | 50 ms, 1 | |
+| An open in place | 1456 ms, 2863 | 64 ms, 5 | 400 ms, met |
+| A close | 1332 ms, 2863 | 59 ms, 5 | |
+| One title changed on disk, the event to the label drawn | 1655 ms, 2863 | 47 ms, 2 | 200 ms, met |
+| The same, the file write to the label drawn | 14 699 ms | 272 ms | 500 ms, met |
+| Bytes the page gets per update | 1 986 048 | 2 034 | |
+| A pan, longest frame | 17 ms | 17 ms | 50 ms, met before and after |
+
+Three causes, one per part:
+
+- A node handed to React Flow as a new object lost its measured pin boxes, and a node without them is mounted whatever the view. Every click made 2861 new objects. Now a node that did not change is the same object.
+- An unfold moves the code block, so every code node did change: its place. A node that only moved now carries the size React Flow measured, and stays unmounted outside the window.
+- The server walked all the code again on every change (8 to 13 s on this repo) and the page fetched the whole graph (2 MB). Now a spec change keeps the code, a code change parses only the changed files, and the event carries what changed by id.
+
 ## Orchestrator's check
+
+Gates, each on a committed head in a checkout of its own, the CPU load beside every run:
+
+| Head | Runs | Result |
+|---|---|---|
+| Part A, `7cc4344` | verify, the speed budget 3 times, readable, live, edit | 7 of 7, 754 tests |
+| Part B with its second round, `2de4911` | verify, budget 3, fold 2, nested 2, readable 2, eight other scripts | 18 of 18, 785 tests |
+| Parts A, B and D, `7aad3c8` | verify, budget 3, fold 2, nested 2, readable 2, live 2, edit 2, six other scripts | 20 of 20, 792 tests |
+| With the restart fix, `d3c7d36` | verify, budget 2, live 3, eleven other scripts | 16 of 16, 801 tests |
+| Merged into `day-2`, `f9df833` | verify, budget, live, fold, nested. Its code equals `d3c7d36` line for line | 5 of 5, 801 tests |
+
+`e2e-fold` and `e2e-nested` failed their 1500 ms bounds about every second run earlier that night on a busy machine. Since part B's second round they measure about 120 and 184 ms and passed every run.
+
+Fresh verifiers who did not build it ran held-back checks on the real page, base and head side by side. The first two stopped early, so the page checks took three passes.
+
+| Check | Verdict | Numbers |
+|---|---|---|
+| A select on 9 nodes, the verifier's own clock | measured | to the ring 26 ms median and 50 worst, base 741 and 1097. Settled 30 ms, base 1221. Node elements touched 1 to 2, base 12 to 265 |
+| Unfold, fold, open, close | measured | 60 to 90, 40 to 60, 45 to 55, 35 to 50 ms. Base 1.2 to 1.5 s each |
+| Pan and wheel | measured | 0 frames over 50 ms on both |
+| Plain live updates with no reload: title, body, new file, deleted file, accept, undo | pass | all show, on both |
+| One ring at a time on 5 nodes, Ctrl-click two, empty click, Escape, a ring through a live update | pass | |
+| A node outside the window gets a 3 line title, then a short one | pass | the box has the fresh height, wire ends at most 2.2 px off its pins. The base still showed the old box after 4 s |
+| Unfold, fold, unfold again, pan to the code block | pass | the third state equals the first in all 2855 nodes, head equals base in every place and size, 20 drawn code nodes sit where their data says |
+| Drag an intent into another concept | measured | 0 of 122 frames over 50 ms, base 24 of 217 with one of 1683 ms. The same parent on disk |
+| A wire dragged and undone, hover, focus, rename by double click, resize to 700 wide and back | pass | |
+| Marks from a test, a drift report and an agent lane | pass | equal to a fresh page |
+| Ten clicks 50 ms apart, then unfold, fold, unfold, select, Escape, F | pass | equals a fresh page in 2868 nodes, 0 console errors |
+| The budget guards: every node made a new object again on purpose | pass | the budget run fails with exit 1 and names the counts (a select 16 over 6) |
+| Scope, asserts, the counter writes nothing when off, memory after 30 selects | pass | |
+
+Part D, the server's side, each step compared with a fresh page and no reload:
+
+| Check | Verdict | Numbers |
+|---|---|---|
+| 6 code changes: a function added, renamed, deleted, a file added, renamed, deleted | pass | patches of 3 to 10 items |
+| 6 spec changes, a broken file and its fix, a half-saved file | pass | the problems text equals a fresh page |
+| A missed event, two pages on one server | pass | |
+| 800 files deleted at once, 30 files written in one burst | pass | a whole fetch, and one patch of 80 items |
+| 3 accepts, 1 dismiss, 2 undos | pass | through the api, patches of 365 to 4907 bytes |
+| A title, the file write to drawn | measured | 297 to 365 ms, base 12 998 to 14 771 |
+| The first view | pass | places of 3045 nodes, 0 differ. `graph.json` equal by nodes and by wire kind and ends |
+| **A server restart** | **fail, then fixed** | the new server reached the version the page saw last, the page skipped its first event and kept the old graph, and the next patch landed on it. Every event and the graph now carry a start id. The verifier's script against the fix: new titles on the page 3.4 s after the restart, equal to a fresh page, and after one more change too |
+
+Frames, kept with the run records and not in git. Seen by the orchestrator:
+
+- The first view on base and head: **the same picture**.
+- A node retitled with three lines while outside the window, then brought into view: **works**, the box is taller and the wire ends on its pin.
+- The code block after unfold, fold, unfold, zoomed until the titles read: **works**, wires end on pins. One symbol box lies over a file box, on the base too (see [[Known]]).
+
+Not verified: `e2e-extension` and the panel in VS Code with updates by id, a selected wire through a live update, touch, the growth of the server's memory over a long day.

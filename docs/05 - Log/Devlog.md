@@ -566,3 +566,32 @@ Beside it: `e2e-fold` failed about 1 run in 5 on "Space on the row did not fold"
 - The held-back check on the real graph found what the example could not, for the fourth lane in a row. The example has one concept, so its top level has nothing to pack.
 - Both causes were guesses in the brief, marked as guesses, with "prove it with numbers first". Both held, and each probe took a few minutes. The same wording saved a wrong fix in lane 18.
 - A script that reads the page must know the page only draws what is near the view. Three faults tonight were a script reading "missing" for "not drawn".
+
+### 2026-12-08, about 10:10 AM  Lane 22 on day-2: the fast click
+
+**What happened.** The owner asked for a fast tool, and a click on this repo's own graph took 0.7 s, an unfold 1.4 s, and a change on disk about 15 s to show. Three parts are on `day-2`, a builder each.
+
+Part A built the measure first: a render counter in the page and `tools/e2e-speed.mjs`, which prints a table and fails with `--budget` when a count goes over its limit. It showed that one select rendered 2861 node components with 23 on screen.
+
+Part B found the cause in React Flow's source. A node handed in as a new object loses its measured pin boxes, and a node without them is mounted whatever the view, to be measured again. The page made a new object for every node on every click. Now the store keeps a node that is equal by value as the same object, and node and wire components are wrapped in memo. A select went to 2 to 4 renders. An unfold stayed slow, because it moves the code block and a moved node is a changed node. A second round hands React Flow the size it already measured with every node that only moved. That was a guess in the brief, marked as one, and it held with one small change.
+
+Part D measured the way from a file to the page before touching it. The server walked all the code again on every change, 8 to 13 s on this repo, and nobody had measured that: the page's own 0.9 s fetch was the only number we had. Now a spec change keeps the code, a code change parses only the changed files, and the `graph` event carries what changed by id, with the whole fetch kept for the first load, a missed version and a large change.
+
+**Why it matters.** Every lane this week fought the 1500 ms bounds of two scripts on a busy machine. They now measure about 120 and 184 ms. An accept lands in half a second where a verifier waited 15.
+
+**Evidence.** Merged head `f9df833`: `PASS all`, 801 tests, and its code equals the gated lane head `d3c7d36` line for line, 16 of 16 runs there. On this repo's graph: a select 702 to 17 ms, an unfold 1417 to 72, an open 1456 to 64, a title on disk 14.7 s to 272 ms from the write, 1 986 048 bytes per update to 2 034. A verifier's own clock agrees: a select 741 to 26 ms, a title 13 to 14.8 s down to about 330 ms. Three passes of page checks and one of the server found the page never showing something old, with one exception that is fixed (below). Tables in [[fast-click]].
+
+**The fault a verifier found.** After a server restart the new server counts its versions from 1 again. It reached the version the page saw last, the page skipped the event, and the next patch landed on the old graph, so an old title stayed until a reload. The orchestrator had flagged the case when reading the diff and put it first on the verifier's list. Every event and the graph now carry a start id. The verifier's script, which the fixer never saw, passes against the fix.
+
+**Not verified.** `e2e-extension` and the VS Code panel with updates by id. A selected wire through a live update. Touch. The server's memory over a long day.
+
+**Left open.** Part C, React Flow 13.0.3, is built on the branch `flow-13`: the same counts and the same speed as 12. It merges after its own gate and verifier. The two 1500 ms bounds are loose now and can come down. See [[Known]].
+
+**Cost.** Builders on opus at high: part A 217k tokens, part B 210k, its second round 181k in 62 minutes, part D 267k in 66 minutes. The restart fix on sonnet at medium, 101k in 18 minutes. Four verifiers on sonnet at medium: 151k, 109k, 153k and 148k.
+
+**Lessons.**
+
+- Measure the whole way before cutting. The page's fetch looked like the cost of an update. The server's 13 s in front of it was not on any clock until part D timed every phase.
+- Two verifiers said "time ran out" after 20 and 33 minutes of an hour. An agent has no feeling for time. The third was told to read the clock before each check and did all seven.
+- Reading the diff before the verifier runs pays: the restart case went to the top of the held-back list from one line of the page's code, and it was the one fail.
+- Counts, not times, make a budget that holds on a busy machine. The budget run passed 20 times that night at 7 to 100 percent CPU.
