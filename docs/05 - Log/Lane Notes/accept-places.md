@@ -2,7 +2,7 @@
 lane: accept-places
 branch: accept-places
 worktree: .wt/accept-places
-status: go, beside lane 21 and before lane 22
+status: on day-2 since 2026-12-08 (merge b360c5e), not on main
 go: owner, 2026-12-08 (call 26 of the Board, under a yes to everything open that night, to be confirmed)
 ---
 # Lane 23: places that stay put through an accept
@@ -190,3 +190,36 @@ Stop after step 13 if the cause is not the layout of the top level. Stop if the 
 - `e2e-readable` 2 of 2, with round 1's places step and its reload check on the example (0 boxes differ). `e2e-inferred`, `e2e-edit`, `e2e-wires` 1 of 1 each. `e2e-fold` failed only on the unfold bound, median 1546 ms against 1500 at CPU 54 percent, every other line ok, lane 18's checks 0 of 10 moved.
 - Frames (not in git): `.runs/frames-lane23/round2/round2-head/` and `round1-head/`, `top-0-before`, `top-1`, `top-5`, this repo's copy with both rows open, the view fitted, 1440 by 900. Probe outputs and the envelopes beside them.
 - Open: a reload after accepts packs again, 42 boxes elsewhere by up to 2438 px (step 17). Whether a fresh load should keep the places too is the owner's call: it would need the places stored somewhere, which this lane does not do.
+
+## Round 2: orchestrator's check
+
+Gate at `9d96edf`, the CPU load beside every run (44 to 100 percent, from programs outside the project):
+
+| Runs | Result |
+|---|---|
+| verify, `e2e-readable` 3 times, inferred, edit, wires, glance, live, drift-marks, agents, agents-view | 12 of 12, 758 tests |
+| `e2e-nested` and `e2e-fold`, base and lane in turn | both pass on both sides in the first round. The lane's `e2e-nested` takes 233 s where the base takes 85: its new step makes 5 accepts on this repo's copy, and one accept takes about 15 s to land on the busy machine |
+
+A second fresh verifier ran the round 2 checks on a copy of this repo with its report, base and head side by side at 1440 by 900:
+
+| Check | Verdict | Numbers |
+|---|---|---|
+| 3 accepts in one concept, 2 in another | pass | boxes outside the concept that moved left or up: 0 on each of the 5. Both concepts kept their x, y and width. The view 0 px. Only the code block went down, 24 to 42 px. On the base the third accept moved 20 boxes up and the fourth moved a concept 1058 px to the left and 64 boxes with it |
+| Overlaps after the 5 accepts | pass | 0 among the 10 top-level boxes, as at home. No wire ends off its pin |
+| 5 undos | pass | 0 boxes differ, the view 0 px |
+| Fold, unfold, open in place, close, after the accepts | pass | back within 0 px. An open moved 16 boxes, none left or up |
+| 3 dismisses | pass | 0 boxes outside the concept moved. The concept shrank by 126 px each time |
+| An intent added by hand, then its file deleted | pass | the concept grew 114 px, 9 boxes under it went down 114, none left or up. After the delete 0 differ |
+| A new concept file on disk | measured | shown, no overlap, no error. The top level is laid out again, as the rule says: 50 boxes moved |
+| An accept, a reload, an accept | measured | the reload alone moved 53 of 68 boxes, up to 1058 px. The accept after it kept to the rule |
+| The switch off | pass | the sideways moves are back |
+| The example with 8 proposals again | pass | the view 0 px, the concept 498 wide, reloads and undos 0 differ |
+| The half rule of the pan, the first press from a fresh load 5 times | not done | time |
+
+Frames, kept with the run records of 2026-12-08 and not in git. Seen by the orchestrator:
+
+- This repo's copy after the first accept on round 1's head: **not yet**. The concepts stand in other places than before the accept.
+- The same after five accepts on round 2's head: **works**. Every concept stands where it stood, the two that got intents are longer, the one under them moved down.
+- The verifier's frame after five accepts, fitted: **works**, nothing overlaps. The spec block is tall and narrow now, with empty room to its left.
+
+Left open, as call 27 of the [[Board]]: a reload packs the top level again, so after accepts a fresh page shows the concepts in other places than the page that saw the accepts.

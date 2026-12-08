@@ -544,3 +544,25 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 **Lessons.**
 
 - A time bound is only worth reading against the base run beside it. Tonight the machine was busy with other work, and a lane that draws less looked 100 ms slower until the base was run in turn with it.
+
+### 2026-12-08, about 7:40 AM  Lane 23 on day-2: places stay put through an accept
+
+**What happened.** Call 26 was taken as a yes under the owner's yes to everything open that night, to be confirmed. It took two rounds. Round 1 found why a concept changed shape: its intents have no wires between them, so the layout engine treats each as a piece of its own and packs the pieces in rows about as wide as the square root of their area times 1.6. Six intents made one column, seven made two. One option for the inside of a box fixes it, and a concept is one column now. A fresh verifier passed it on the small example and failed it on this repo's own graph: the first accept in a concept still moved it 1058 px to the left. Round 2 found the same packing one level up, where the concepts themselves stand, on the base to the pixel. No option helps there without moving today's first view. So the top level now keeps the places it got at the load, and a concept that grows pushes what it would cover down or right, the rule lane 18 made for an unfold. The page's own pick also pans only when less than half of the picked box shows.
+
+Beside it: `e2e-fold` failed about 1 run in 5 on "Space on the row did not fold" under load. A probe with dumps showed the script at fault, not the focus: Space did fold, and the folded row had left the drawn window. Fixed in the script. It showed a small fault of the page on the way, now in [[Known]].
+
+**Why it matters.** Triage is accept after accept. On this repo every third or fourth accept threw the map away: 64 boxes moved on one press. Now five accepts move nothing outside the concept left or up.
+
+**Evidence.** Lane 23 at `9d96edf`: `PASS all`, 758 tests, 12 of 12 runs of the scripts without a time bound. The second verifier, base and head side by side on a copy of this repo: 0 boxes outside the concept moved left or up on each of 5 accepts, 5 undos 0 px, 0 overlaps, fold and open back within 0 px, dismiss, add by hand and a deleted file keep to the rule. Merged head `b360c5e` with lanes 21 and 23 and the script fix: `PASS all`, 766 tests, 11 of 15 runs. The 4 fails are `e2e-fold` and `e2e-nested` twice each on their 1500 ms bounds alone (1549 to 1596 ms), every other line of them ok. The base failed the same bounds in the same hour, run in turn with the lane. The frames were looked at by the orchestrator. Tables in [[accept-places]].
+
+**Not verified.** A full green run of the two timed scripts: the machine was busy all night. The half rule of the pan on the page, and the first press from a fresh load five times. `e2e-extension`.
+
+**Left open.** A reload packs the top level again, so a fresh page shows other places than the page that saw the accepts: 53 of 68 boxes after a few accepts. That is call 27 on the [[Board]]. A new intent lands in its column by the size of its box, not at the foot. One column makes a long concept.
+
+**Cost.** Round 1: opus at high, 226k tokens, 57 minutes. Round 2: opus at high, 212k, 53 minutes. Two verifiers on sonnet at medium, 106k and 103k. A script fix and the flake probe on sonnet at medium, 60k and 85k.
+
+**Lessons.**
+
+- The held-back check on the real graph found what the example could not, for the fourth lane in a row. The example has one concept, so its top level has nothing to pack.
+- Both causes were guesses in the brief, marked as guesses, with "prove it with numbers first". Both held, and each probe took a few minutes. The same wording saved a wrong fix in lane 18.
+- A script that reads the page must know the page only draws what is near the view. Three faults tonight were a script reading "missing" for "not drawn".
