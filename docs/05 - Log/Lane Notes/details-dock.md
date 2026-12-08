@@ -171,6 +171,14 @@ Three scripts needed more than their panel asserts (`e2e-fold`, `e2e-glance`, `e
 - `legend-open-900`, `legend-open-after-f-900`: the legend and the dock leave a 180 px strip of graph, after F it is too small to read. Not yet: a call for the owner (fold the dock while the legend is open under some width, or the legend into the dock, which this lane leaves out).
 - `same-click-1440-side-by-side`: four frames, dock off before and after (the view panned 271 px, the panel over the canvas), dock on before and after (0 px). Works.
 
+### Runs on the lane's code (two runs in parallel, other agents on the machine, CPU 15 to 79 % during the dock clicks)
+
+- `node tools/verify.mjs all`: PASS, 814 tests (801 on the base).
+- `node tools/e2e-speed.mjs --budget --no-build`: 3 of 3 PASS, 0 over budget, a select renders 2 to 4 nodes, no limit raised.
+- `e2e-dock`: 5 of 5 in a row PASS, 82 to 94 s.
+- `e2e-edit`, `e2e-inferred`, `e2e-readable`: 3 of 3 each. `e2e-glance`: 3 of 3 after change 7 (0 of 3 before).
+- Once each: `e2e-live`, `e2e-fold`, `e2e-nested`, `e2e-drift-marks`, `e2e-agents`, `e2e-agents-view` PASS, `e2e-wires` PASS after change 8. `e2e-extension` not run.
+
 ### Not done or not proven
 
 - The body field in the dock keeps its 180 px start height, so a one-line body has empty room under it.
