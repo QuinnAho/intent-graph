@@ -26,6 +26,7 @@ import { layoutNested, parentsFirst, type NestedOptions, type Placement, type Ru
 import { LayoutCache, layoutKey } from '../graph/layout/layout-cache.js';
 import { steadyLayout, type HomePlace } from '../graph/layout/steady.js';
 import { inBoxOptions } from '../graph/layout/in-box.js';
+import { TopAnchors, type TopBox } from '../graph/layout/keep-top.js';
 import { LAYOUT_TUNING, STEADY_TUNING } from '../graph/view-tuning.js';
 import { FOLD_TUNING, VIEW_TUNING } from '../graph/view-tuning.js';
 import { FOLD_BOX_ID, FOLD_BOX_KIND, applyFold, foldKeyOf, foldOf, keepHeldRows, withHeldRow, withoutFoldBox } from '../graph/fold-model.js';
@@ -110,6 +111,8 @@ export interface LoadGraphOptions {
 // the folds that are open now, from the ui store. a reload starts with none.
 // the newest layout of each block. opening an intent leaves the code block as it was, so it is not laid out again.
 const blockLayouts = new LayoutCache();
+// lane 23 round 2: the top level of each block as the load laid it out. an accept places from it, a load starts over
+const topAnchors = new TopAnchors();
 
 const openFolds = (): ReadonlySet<string> => useUiStore.getState().unfolded;
 
@@ -158,6 +161,7 @@ export async function loadGraphFromJson(opts: LoadGraphOptions = {}): Promise<vo
     if (key !== null) useUiStore.getState().openFold(key);
   }
   const nodes = decorate(raw.nodes);
+  topAnchors.clear();
 
   // Dispatch the un-laid-out graph first so the canvas can render placeholders;
   // ELK populates positions in a second pass. This avoids a blank canvas
@@ -351,7 +355,7 @@ async function applyLayout(nodes: ReadonlyArray<Node>, edges: ReadonlyArray<Edge
   const blockLayout = async (slot: number, group: Node[]): Promise<Map<string, Placement>> => {
     if (!homeGroups) return layoutBlock(String(slot), group, edges, sizeOf, nestedOpts);
     const homeGroup = homeGroups[slot] ?? [];
-    const homePlaced = await layoutBlock(String(slot), homeGroup, edges, sizeOf, nestedOpts);
+    const homePlaced = keepTopLevel(String(slot), homeGroup, await layoutBlock(String(slot), homeGroup, edges, sizeOf, nestedOpts), sizeOf);
     const home = new Map<string, HomePlace>();
     for (const n of homeGroup) {
       const p = homePlaced.get(n.id);
@@ -414,6 +418,23 @@ async function layoutBlock(slot: string, group: ReadonlyArray<Node>, edges: Read
   const laid = group.length > 0 ? await layoutNested(group, inner, sizeOf, run, VIEW_TUNING, opts) : new Map<string, Placement>();
   blockLayouts.set(slot, key, laid);
   return laid;
+}
+
+/** lane 23 round 2: the block's top level from its anchor, so a change inside a concept moves nothing left or up */
+function keepTopLevel(slot: string, group: ReadonlyArray<Node>, laid: Map<string, Placement>, sizeOf: (n: Node) => { width: number; height: number }): Map<string, Placement> {
+  const ids = new Set(group.map((n) => n.id));
+  const tops: TopBox[] = [];
+  for (const n of group) {
+    const p = laid.get(n.id);
+    if (p && (n.parentId === undefined || !ids.has(n.parentId))) tops.push({ id: n.id, position: p.position, size: p.size ?? sizeOf(n) });
+  }
+  const kept = topAnchors.place(slot, tops, { topStays: LAYOUT_TUNING.topStays, gapPx: STEADY_TUNING.gapPx });
+  return new Map(
+    [...laid].map(([id, p]): [string, Placement] => {
+      const k = kept.get(id);
+      return [id, k && (k.x !== p.position.x || k.y !== p.position.y) ? { ...p, position: k } : p];
+    }),
+  );
 }
 
 /** the shown nodes of each block with every fold and intent closed: the spec block, then the code block */

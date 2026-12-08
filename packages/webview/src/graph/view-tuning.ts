@@ -186,6 +186,10 @@ export const LAYOUT_TUNING = {
   // a row is about sqrt(area) * ratio wide, two 420 px boxes need 860, so 0.01 keeps one column up to about 7 billion px² of children
   boxOneColumn: true,
   boxAspectRatio: 0.01,
+  // lane 23 round 2: the top level keeps the places of the load, a box that grew pushes others down or right (keep-top.ts).
+  // off gives back round 1: on this repo's copy the first accept in orchestration moved it and its constraints 1058 px left.
+  // works with STEADY_TUNING.on, the steady path is where home is placed
+  topStays: true,
 } as const;
 
 // room a spec node's title needs, so the layout knows the node's real height.
