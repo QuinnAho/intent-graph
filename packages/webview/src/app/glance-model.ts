@@ -26,19 +26,35 @@ export interface GlanceCounts {
 // the server's reason for a node with nothing in verified_by (check-status.ts)
 const NO_VERIFIED_BY = 'no verified_by';
 
+const saysNoCheck = (reasons: ReadonlyArray<unknown>): boolean => reasons.includes(NO_VERIFIED_BY);
+
 /** a declared node with a check status whose reason is not "no verified_by" has a linked check */
 export function hasLinkedCheck(node: Pick<Node, 'type' | 'data'>): boolean {
   if (inferredOf(node) !== null) return false;
   const d = (node.data ?? {}) as GlanceData & { statusReasons?: unknown };
   if (typeof d.checkStatus !== 'string' || !CHECK_SET.has(d.checkStatus)) return false;
   const reasons: unknown[] = Array.isArray(d.statusReasons) ? d.statusReasons : [];
-  return !reasons.includes(NO_VERIFIED_BY);
+  return !saysNoCheck(reasons);
 }
+
+/**
+ * lane 21: the status mark a node draws, or none. a pending node with no check linked says nothing
+ * a mark could, so it draws none while quiet is on. the bar, the legend and the panel say it in words.
+ */
+export function nodeMark(status: CheckState | undefined, reasons: ReadonlyArray<string> | undefined, quiet: boolean): CheckState | null {
+  if (status === undefined) return null;
+  if (status === 'pending' && quiet && saysNoCheck(reasons ?? [])) return null;
+  return status;
+}
+
+/** lane 21: the panel's words for a node with no check linked, and what would change it */
+export const NO_CHECK_WORDS = 'No check linked';
+export const NO_CHECK_HOW = 'Add a test to verified_by in its file to get verified or failing.';
 
 /** lane 17: the title of a node's pending mark, what pending means and what would change it */
 export function pendingTitle(reasons: ReadonlyArray<string> | undefined): string {
   const r = reasons ?? [];
-  if (r.length === 0 || r.includes(NO_VERIFIED_BY)) return 'Pending: no test is linked to this node. Add a test to verified_by in its file to get verified or failing.';
+  if (r.length === 0 || saysNoCheck(r)) return `Pending: no test is linked to this node. ${NO_CHECK_HOW}`;
   if (r.includes('tests not run yet')) return 'Pending: the linked tests have not run yet. They run when the page starts or a linked file changes.';
   return `Pending: a linked test gave no result (${r.join(', ')}). Fix or unskip it to get verified or failing.`;
 }

@@ -357,8 +357,13 @@ try {
     drift: [...document.querySelectorAll('[data-legend] [data-drift]')].map((e) => e.getAttribute('data-drift')),
     robots: document.querySelectorAll('[data-legend] [data-robot]').length,
     keys: [...document.querySelectorAll('[data-legend] kbd')].map((e) => e.textContent),
+    // lane 21: no mark means no check is linked, the pending line says a check is linked
+    noCheck: document.querySelector('[data-legend] [data-legend-no-check]')?.parentElement?.parentElement?.textContent ?? null,
+    pendingLine: document.querySelector('[data-legend] [data-check-status="pending"]')?.parentElement?.parentElement?.textContent ?? null,
   }));
   if (legendMarks.checks.join() !== 'verified,failed,pending' || !['aligned', 'unclear', 'drift'].every((d) => legendMarks.drift.includes(d)) || legendMarks.robots < 2) await fail(`legend marks: ${JSON.stringify(legendMarks)}`);
+  if (!/no mark/.test(legendMarks.noCheck ?? '') || !/No check is linked/.test(legendMarks.noCheck ?? '')) await fail(`the legend has no line for no mark: ${JSON.stringify(legendMarks.noCheck)}`);
+  if (!/A check is linked, no result yet/.test(legendMarks.pendingLine ?? '')) await fail(`the legend's pending line says ${JSON.stringify(legendMarks.pendingLine)}`);
   for (const k of ['Enter', 'F2 or double-click', 'Delete', 'Ctrl+Z', 'Right-click', 'Drag from a pin']) if (!legendMarks.keys.includes(k)) await fail(`legend lacks the key ${k}`);
   // Esc closes it and the focus goes back to the "?"
   await page.locator('[data-legend] h2').click();

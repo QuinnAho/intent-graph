@@ -10,7 +10,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 
 import { getNodeIcon, type NodeKind } from '../graph/nodes/nodeIcons.js';
 import { DriftMark, EMPTY_SIDE, InferredPill, PinCount, RobotIcon, StatusMark, WarningMark, pinStyle, type DriftInfo } from '../graph/nodes/shared/nodeChrome.js';
-import { OVERVIEW_TUNING } from '../graph/view-tuning.js';
+import { MARK_TUNING, OVERVIEW_TUNING } from '../graph/view-tuning.js';
 import { useUiStore } from '../store/ui-slice.js';
 import { useGraphStore } from '../store/graph-slice.js';
 import { ROBOT_DRIFT_TITLE, ROBOT_TITLE, legendKinds } from './glance-model.js';
@@ -165,7 +165,9 @@ export function Legend(): JSX.Element | null {
       <h3 style={H3}>Checks</h3>
       <Row mark={<StatusMark status="verified" />}>The tests in verified_by pass.</Row>
       <Row mark={<StatusMark status="failed" />}>A test in verified_by fails.</Row>
-      <Row mark={<StatusMark status="pending" />}>No test result yet.</Row>
+      <Row mark={<StatusMark status="pending" />}>{MARK_TUNING.quietPending ? 'A check is linked, no result yet.' : 'No test result yet.'}</Row>
+      {/* lane 21: a node with nothing to say about checks draws no mark */}
+      {MARK_TUNING.quietPending ? <Row mark={<span data-legend-no-check="" style={{ ...BOX, border: '1px dashed var(--ig-edge)', fontWeight: 400, opacity: 0.8 }}>no mark</span>}>No check is linked. The bar and the panel say it in words.</Row> : null}
 
       <h3 style={H3}>Drift</h3>
       <Row mark={<DriftMark drift={sample('aligned')} />}>The code still does what the spec says.</Row>
