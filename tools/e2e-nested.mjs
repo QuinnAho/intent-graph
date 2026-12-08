@@ -721,6 +721,8 @@ try {
   await closeLegend(footPage);
   await settled(footPage);
   const footShape = await graphShape(footSrv.url);
+  // fit first: the page draws only nodes in the window, and one column puts the last intent below the start view
+  await fitAll(footPage);
   const footClosed = await stablePlaces(footPage);
   for (const [id] of footCases) {
     await fitAll(footPage);
