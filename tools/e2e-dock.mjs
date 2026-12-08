@@ -477,6 +477,64 @@ try {
     await p.evaluate(() => localStorage.removeItem('intentgraph.dock.folded'));
     await p.close();
   }
+  // a changed draft lives through the switch between the dock and the sheet, both ways, and Save and Esc work after it
+  {
+    const file = join(work, 'spec', 'intents', 'has-no-checks.md');
+    let p0 = null;
+    const field = (sel) => p0.locator(`[data-edit-panel] ${sel}`);
+    const state = async () => ({ title: await field('[data-edit-title]').inputValue(), body: await field('[data-edit-body]').inputValue(), save: await p0.locator('[data-edit-panel] [data-edit-save]').count(), cancel: await p0.locator('[data-edit-panel] [data-edit-cancel]').count() });
+    const resize = async (w) => { await p0.setViewportSize({ width: w, height: 900 }); await p0.waitForTimeout(SETTLE_MS); await p0.locator('[data-edit-panel] [data-edit-title]').waitFor({ timeout: 5000 }); };
+    const expectDraft = async (label, want) => {
+      const s = await state();
+      if (s.title !== want.title || s.body !== want.body || s.save !== 1 || s.cancel !== 1) await fail(`draft switch: ${label}, the panel shows ${JSON.stringify(s)}, wanted ${JSON.stringify(want)} with Save and Cancel`);
+    };
+    for (const how of ['save', 'escape']) {
+      p0 = await ex(1000, 900);
+      await clickNode(p0, INTENT);
+      await p0.locator('[data-dock] [data-edit-title]').waitFor({ timeout: 5000 });
+      await p0.waitForTimeout(300);
+      const saved = { title: await field('[data-edit-title]').inputValue(), body: await field('[data-edit-body]').inputValue() };
+      const want = { title: `${saved.title} x`, body: `${saved.body}\nmore words` };
+      await field('[data-edit-title]').fill(want.title);
+      await field('[data-edit-body]').fill(want.body);
+      await expectDraft('in the dock at 1000', want);
+      await resize(800);
+      if ((await p0.locator('[data-dock]').count()) !== 0 || (await p0.locator('[data-edit-panel]').getAttribute('data-sheet')) !== 'true') await fail('at 800 the panel is not the sheet');
+      await expectDraft('in the sheet at 800', want);
+      await resize(1000);
+      if ((await p0.locator('[data-dock] [data-edit-panel]').count()) !== 1) await fail('at 1000 again the panel is not in the dock');
+      await expectDraft('back in the dock at 1000', want);
+      if (how === 'save') {
+        await p0.locator('[data-dock] [data-edit-save]').click();
+        await p0.locator('[data-dock] [data-edit-save]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+        const disk = readFileSync(file, 'utf8');
+        if (!disk.includes(`title: ${want.title}`) || !disk.includes('more words')) await fail(`draft switch: Save wrote ${JSON.stringify(disk.slice(0, 200))} to disk`);
+        console.log(`ok draft switch save (${secs()}s) - the title and body drafts live through 1000, 800, 1000 and Save writes both to the file`);
+      } else {
+        await p0.keyboard.press('Escape');
+        await p0.waitForTimeout(300);
+        const s = await state();
+        if (s.title !== saved.title || s.body !== saved.body || s.save !== 0 || s.cancel !== 0) await fail(`draft switch: Esc left ${JSON.stringify(s)}, wanted the saved text and no Save`);
+        console.log(`ok draft switch escape (${secs()}s) - after the switch Esc brings the saved text back and Save goes`);
+      }
+      await p0.close();
+    }
+  }
+  // with the dock folded to its rail, Rename and Edit details from a node's menu each open it
+  for (const item of ['rename', 'edit-details']) {
+    const p = await ex(1440, 900);
+    await p.locator('[data-dock-fold]').first().click();
+    await p.waitForTimeout(300);
+    if ((await p.evaluate(layout)).dockState !== 'folded') await fail('the dock did not fold before the menu step');
+    await p.locator(`.react-flow__node[data-id="${INTENT}"]`).click({ button: 'right', position: { x: 60, y: 16 } });
+    await p.locator(`[data-menu-item="${item}"]`).click();
+    await p.waitForTimeout(500);
+    const st = (await p.evaluate(layout)).dockState;
+    if (st !== 'open') await fail(`the menu item ${item} left the dock ${st}`);
+    console.log(`ok menu ${item} (${secs()}s) - from the folded rail it opens the dock`);
+    await p.evaluate(() => localStorage.removeItem('intentgraph.dock.folded'));
+    await p.close();
+  }
   // an intent at 900 in the dock, and step 3: at 700 and 480 the sheet at the foot opened by a selection
   for (const [w, h] of [[900, 900], [700, 900], [480, 900]]) {
     const p = await ex(w, h);

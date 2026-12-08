@@ -50,6 +50,8 @@ interface UiState {
   readonly panelDirtyId: string | null;
   /** node whose panel should take focus in its title field, once it can */
   readonly panelFocusId: string | null;
+  /** the changed draft of the open panel, kept here so it lives through the switch between the dock and the sheet (two mounts of one editor) */
+  readonly panelDraft: { readonly id: string; readonly title: string; readonly body: string } | null;
   /** the legend beside the canvas, opened from the "?" at the end of the state bar */
   readonly legendOpen: boolean;
   /** lane 20: where the details show for the window's width now, and whether the dock is folded to its rail (remembered) */
@@ -101,6 +103,7 @@ interface UiState {
   setSelectedWire(id: string | null): void;
   setPanelDirtyId(id: string | null): void;
   setPanelFocusId(id: string | null): void;
+  setPanelDraft(draft: { readonly id: string; readonly title: string; readonly body: string } | null): void;
   setLegendOpen(open: boolean): void;
   openFold(key: string): void;
   closeFold(key: string): void;
@@ -164,6 +167,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   menu: null,
   panelDirtyId: null,
   panelFocusId: null,
+  panelDraft: null,
   setEditConfig: (editConfig) => set({ editConfig }),
   openCreate: (parent) => set((s) => ({ createParent: parent, ...unfold(s) })),
   closeCreate: () => set({ createParent: null }),
@@ -185,6 +189,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   clearNotice: () => set({ notice: null }),
   setSelectedWire: (selectedWire) => set((s) => (s.selectedWire === selectedWire ? s : { selectedWire })),
   setPanelDirtyId: (panelDirtyId) => set((s) => (s.panelDirtyId === panelDirtyId ? s : { panelDirtyId })),
+  setPanelDraft: (panelDraft) => set((s) => (s.panelDraft === panelDraft ? s : { panelDraft })),
   setPanelFocusId: (panelFocusId) => set((s) => (panelFocusId === null ? { panelFocusId } : { panelFocusId, ...unfold(s) })),
   panelPlace: placeFor(typeof window !== 'undefined' ? window.innerWidth : 1280),
   dockFolded: dockFoldedBefore(),

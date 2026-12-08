@@ -184,6 +184,8 @@ Three scripts needed more than their panel asserts (`e2e-fold`, `e2e-glance`, `e
 - The body field in the dock keeps its 180 px start height, so a one-line body has empty room under it.
 - The minimap's on/off rule still reads the window's width. The minimap is off by default (`OVERVIEW_TUNING.minimapOn`).
 - Step 12 for Add intent is shown by `e2e-edit` (the new node selected, clear of the panel), not by a case where the new node starts outside the canvas.
+- Fault found by a verifier: a changed draft was lost when the window crossed 900 px, since the dock and the sheet are two mounts of `NodeEditor` and the draft was state of one.
+- Fix: `NodeEditor` keeps its changed draft in `panelDraft` of `ui-slice.ts` while it differs from what is saved, the new mount takes it up, and a pick of another node drops it. `e2e-dock` proves it both ways with Save and with Esc, and that Rename and Edit details open a folded dock (Rename did not, now it does).
 
 ## Results
 

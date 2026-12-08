@@ -212,7 +212,16 @@ function NodeEditor(props: { node: Node }): JSX.Element {
   const config = useUiStore((s) => s.editConfig);
   const graphVersion = useUiStore((s) => s.graphVersion);
   const [loaded, setLoaded] = useState<EditableNode | null>(null);
-  const [draft, setDraft] = useState<Draft>({ title: '', body: '' });
+  // a draft left by the other mount of this editor (dock to sheet and back) is taken up, then kept in the store while it differs
+  const [draft, setDraftState] = useState<Draft>(() => {
+    const kept = useUiStore.getState().panelDraft;
+    return kept && kept.id === props.node.id ? { title: kept.title, body: kept.body } : { title: '', body: '' };
+  });
+  const keptAtMount = useRef(useUiStore.getState().panelDraft?.id === props.node.id);
+  const setDraft = (next: Draft): void => {
+    keptAtMount.current = false;
+    setDraftState(next);
+  };
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
   const dirty = isDirty(loaded, draft);
@@ -232,7 +241,12 @@ function NodeEditor(props: { node: Node }): JSX.Element {
         return;
       }
       setLoaded(r.value);
-      setDraft({ title: r.value.title, body: r.value.body });
+      // the draft this mount took up from the other one stays, whatever is on disk now
+      if (keptAtMount.current) {
+        keptAtMount.current = false;
+        return;
+      }
+      setDraftState({ title: r.value.title, body: r.value.body });
       if (!keepNote) setNote(null);
     },
     [config, node.id],
@@ -244,6 +258,14 @@ function NodeEditor(props: { node: Node }): JSX.Element {
     setNote(null);
     void load(false);
   }, [load]);
+
+  // the draft goes to the store while it differs from what is saved, and out of it when it does not
+  useEffect(() => {
+    if (!loaded) return;
+    const ui = useUiStore.getState();
+    if (dirty) ui.setPanelDraft({ id: node.id, title: draft.title, body: draft.body });
+    else if (ui.panelDraft?.id === node.id) ui.setPanelDraft(null);
+  }, [loaded, dirty, draft, node.id]);
 
   // a live update (this save, or an edit on disk) reloads the panel unless it holds unsaved text
   useEffect(() => {
@@ -677,6 +699,12 @@ export function EditPanel(props: { host: 'canvas' | 'dock'; idle?: ReactNode }):
   const createParent = useUiStore((s) => s.createParent);
   const picked = useGraphStore((s) => pickEditNode(s.nodes));
   const settled = useSettledId(picked?.id ?? null);
+  // a draft belongs to the node it was typed for: another selection or none drops it
+  const pickedId = picked?.id ?? null;
+  useEffect(() => {
+    const ui = useUiStore.getState();
+    if (ui.panelDraft && ui.panelDraft.id !== pickedId) ui.setPanelDraft(null);
+  }, [pickedId]);
   const docked = place === 'dock';
   if (docked !== (props.host === 'dock')) return null;
   // in the dock nothing moves under the pointer, so the details show at once, without the double-click wait

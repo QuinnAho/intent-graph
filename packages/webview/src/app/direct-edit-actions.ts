@@ -25,6 +25,8 @@ export function renameNode(id: string): void {
   const ui = useUiStore.getState();
   if (!ui.editConfig.write) return;
   ui.closeMenu();
+  // lane 20: the menu's Rename opens a folded dock, as Edit details does
+  ui.setDockFolded(false);
   selectNode(id);
   if (renameTarget(ui.panelDirtyId, id) === 'panel') ui.setPanelFocusId(id);
   else ui.setRenameId(id);
