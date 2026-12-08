@@ -112,8 +112,43 @@ Looked at before the start, the builder adds what it finds:
 - `nextInferred` and `selectNextProposal` in `inferred-model.ts` and `inferred-actions.ts`: borrow the shape, they walk the whole graph and wrap.
 - `firstShownProposal` in `fold-model.ts`: adopt its order for "drawn order".
 - `focusNode` in `W/app/direct-edit-actions.ts`: adopt for the keyboard focus.
+- Builder: `pageWrites` in `W/transport/write-queue.ts` already sends every write one at a time in the order called. Adopted for step 9, nothing new written: the press calls the write before it moves the selection.
+- Builder: `ApplyViewFocus` (`focusView`) in `GraphCanvas.tsx`: adopted to bring an undrawn proposal into view on Tab.
+- Builder: `firstShownProposal`'s order is taken as is, but in a new file (`W/app/next-proposal-model.ts`), because `fold-model.ts` imports `inferred-model.ts` and the other way round would be a cycle.
 
 ## Builder notes
+
+- The rule is `nextInConcept` in `W/app/next-proposal-model.ts`: the shown proposals of the same fold by x, then y, the one after the pressed one, else the one before, else none. Proposals already pressed and still drawn are passed over. `settleStep` adds where the focus goes: the next one, or the concept (the root box for proposals with no concept). Unit tests in `tests/next-proposal.test.ts` (12).
+- All four ways end in `acceptProposal` or `dismissProposal` (`inferred-actions.ts`). At the press they queue the write, then `moveOn`: the pressed id goes in `settling`, the next one is selected and focused, all before the answer. A refusal (`goBack`) selects the pressed one again, undims it and says so in the toast (`settleFailedNotice`). The new intent is never selected while the switch is on.
+- `NEXT_TUNING` in `view-tuning.ts`: `selectNext` (off gives back the old rule, the RenameField path too), `settlingOpacity` 0.35, `pendingWaitMs` 3000, `panelRepeatMs` (the 250 of `doubleClickMs`), `focusFrames` 90.
+- The dim: `nodeChrome.tsx` multiplies the body's opacity while the id is in `settling`, and marks the body `data-settling`. App prunes ids the graph no longer has.
+- Undo: `undoLast` pops the newest settled proposal off `settledStack` and sets it as `pendingSelect`. The undo answer does not say what it undid, so an undo of some other write made after a settle pops the proposal too. Then it never comes back and the 3 s limit drops the wait.
+- Held keys: `inferredKey` gives `ignore` for a repeating Enter, Delete, Backspace or F2, and App swallows it. Before, the repeat would have fallen through to `directKey` and opened the details.
+- Double click: `panelPress` keeps the time of the last panel click module wide, because the panel of the next proposal is a new component and the second click lands on it.
+- Not guessable 1: the live update that takes the pressed node away draws the nodes again and the focus falls to the page body (seen: focus on the next node 60 ms after the press, on BODY after the update). `keepFocusThroughUpdate` puts it back after each update while the page's pick is still the selection.
+- Not guessable 2: `useSettledId` holds a new selection back 250 ms so a double click lands twice. A pick by the page is no click, so `pagePick` lets its panel open at once. Without it the panel blinked off for 250 ms on every press.
+- Step 13: the actions row is one component, `InferredActions` in `EditPanel.tsx`, right under the header. The side panel is anchored at the top, so that holds by itself. The sheet under 600 px is anchored at the foot and grew with the text, so the proposal panel's sheet now keeps its whole height (`FIXED_SHEET`, the old max height).
+- Step 20: a capture Tab handler in App (`useProposalTab`) with the pure `proposalTab`. Tab goes to the next proposal of the column, Shift+Tab to the one before and from the first to its fold row, Tab from the last is left to the page. An undrawn target is brought into view with `focusView` first and focused once drawn. `FoldButton` does the same for the first proposal. On the way the node left behind leaves the page, so the focus passes the body for a moment.
+- The page mirrors the store's selection as `data-selected` on the html element, so a script can read a selection whose node is not in the page.
+- Script changes. `e2e-readable`: `acceptTimed` and "the accepted intent is selected" (the assert at 529) no longer stand for the gate. In their place: Enter settles the five `inf-a` proposals in drawn order and each time the store holds exactly the expected next one (or none, the focus on the concept), the pressed one dims, the focus is on the next one, the toast names the file with Undo, and the view may only move when the next one did not stand clear at the old view. The old click-to-drawn bound of 2000 ms now bounds the press to the accepted node gone. Then a second report of five `inf-b` with titles and bodies of different lengths: buttons measured at 480 (sheet) and 1440, five clicks at one spot 1.5 s apart. `acceptTimed` stays for `--timings`, which is not a gate. `e2e-fold`: after Enter another proposal of the concept is selected and focused, the view stays, the undo selects the proposal back. Tab walks all 40 proposals of the fixture's column and Shift+Tab walks back to the row. `e2e-inferred`: selection after the accept (the other proposal), the undo (the one back), the renamed accept, the dismiss and its undo, the view after the accept, the dismiss and the undo. No assert removed there.
+- Every selection assert fails with a dump (`tools/e2e-select-probe.mjs`): in the page or not, drawn selected, the store's ids, the focus, the view, the node's box, as json and a frame beside the run.
+- Files outside the list: `W/app/next-proposal-model.ts` (new, the rule), `W/app/use-settled-id.ts` (one line, `pagePick`), `tools/e2e-select-probe.mjs` (new, the shared probe and dump). `nodeChrome.tsx` is the node style that dims.
+
+### Numbers
+
+- Step 13: Accept, Edit title and Dismiss stood within 0 px across 5 proposals at 1440 by 900 and across 6 in the sheet at 480 by 800.
+- Step 13, all 5 gate runs of e2e-readable: 0 px both ways every time. Five clicks at one spot (1063, 99) 1.5 s apart accepted all 5 every time.
+- Step 15: the view moved 0 px on 5 accepts in a row (e2e-readable), the accept in e2e-fold, and the accept, the dismiss and the undo in e2e-inferred. The newly selected stood 64 to 66, 64 to 66, 64 to 66 and 191 to 198 px from where the accepted one stood on screen (accepts 1 to 4 over 6 runs, the fifth leaves none). About 65 is the accepted intent taking its place above the fold row. 198 on the fourth, cause not traced. After the last accept the concept's intents stand in two columns (last frame), so the layout of the concept changes shape as the queue empties, which is the layout's, not this lane's.
+- Step 16, press to the next one drawn as selected, 5 presses per run, timed in the page from the key event to the first frame that drew it. Medians of the 5 gate runs 15, 14, 14, 18, 13 ms, worst 16, 21, 19, 19, 18 ms, CPU 5 to 96 percent. Target 100 ms met in every run. Press to the accepted node gone 351 to 478 ms, measured only.
+- `e2e-fold` failed once on the lane 18 unfold bound (median 1790 ms, limit 1500) at 30 percent CPU, then passed twice at 7 and 33 percent with 959 ms.
+- A focus wait still running from an earlier Tab could take the focus back later. Every wait now has a number and a newer one (or a focus moved by anything else) ends it. Found when `e2e-fold` failed once with "Space on the row did not fold" right after the Tab walk.
+
+## Results
+
+- Gate at the last code commit: `PASS all`, 740 tests (base 728).
+- `e2e-readable` 5 of 5, `e2e-inferred` 5 of 5, both before the focus-wait fix. `e2e-fold` before it 3 of 5 (one unfold time bound at 47 percent CPU, one "Space on the row did not fold"), after it 4 of 5: the one fail is the lane 18 unfold bound again, median 2279 ms at 45 percent CPU at the start, the other four passed at 16 to 82 percent. Not 5 in a row.
+- Once each, all pass: nested, wires, glance, live, edit, drift-marks, agents, agents-view.
+- Frames in `.runs/frames-lane19/` (not in git): before the first accept, after the first, after the third, after the last, 1440 by 900, same view.
 
 ## Results
 

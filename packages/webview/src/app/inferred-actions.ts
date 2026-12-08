@@ -28,12 +28,28 @@ function canWrite(): boolean {
 }
 
 /** the keyboard focus on a node, once it is drawn. a node outside the window is not in the page yet, and one drawn again by an update is hidden for a moment */
+// each wait for a focus has a number. a newer one ends the older, so a wait still running from an earlier
+// Tab cannot take the focus back later (seen in e2e-fold: Space landed on a proposal instead of the row)
+let focusSeq = 0;
+// the focus moved by anything else (a click, the page's own Tab, a script) ends the wait too
+if (typeof window !== 'undefined') {
+  window.addEventListener('focusin', (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (t !== null && t !== document.body && !t.classList.contains('react-flow__node') && !t.hasAttribute('data-fold-row')) focusSeq++;
+  });
+}
+
 export function focusWhenDrawn(id: string | null, frames: number = NEXT_TUNING.focusFrames): void {
   if (!id) return;
-  const el = Array.from(document.querySelectorAll<HTMLElement>('.react-flow__node')).find((e) => e.getAttribute('data-id') === id);
-  el?.focus({ preventScroll: true });
-  if (el && document.activeElement === el) return;
-  if (frames > 0) window.requestAnimationFrame(() => focusWhenDrawn(id, frames - 1));
+  const mine = ++focusSeq;
+  const go = (left: number): void => {
+    if (mine !== focusSeq) return;
+    const el = Array.from(document.querySelectorAll<HTMLElement>('.react-flow__node')).find((e) => e.getAttribute('data-id') === id);
+    el?.focus({ preventScroll: true });
+    if (el && document.activeElement === el) return;
+    if (left > 0) window.requestAnimationFrame(() => go(left - 1));
+  };
+  go(frames);
 }
 
 /** the focus on a Tab stop. a node outside the window is brought into view first, it is not in the page until then */
@@ -44,7 +60,9 @@ export function focusStop(stop: Exclude<TabStop, null>): void {
     focusWhenDrawn(stop.id);
     return;
   }
+  const mine = ++focusSeq;
   const go = (frames: number): void => {
+    if (mine !== focusSeq) return;
     const row = document.querySelector<HTMLElement>(`[data-fold-row="${CSS.escape(stop.key)}"]`);
     row?.focus({ preventScroll: true });
     if (row && document.activeElement === row) return;
