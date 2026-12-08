@@ -125,3 +125,44 @@ Looked at before the start, the builder adds what it finds:
 - Frames (not in git): `.runs/frames-lane23/base/` and `.runs/frames-lane23/lane/`, the start and after F at 1440 and 700 for this repo and the example, and `accept-0-before`, `accept-2`, `accept-4`, `accept-5` for step 12. Home boxes in `home-boxes-repo.tsv` and `home-boxes-example.tsv` in `base/` and `lane-on-base-env/` (the lane's layout of the base's graph).
 
 ## Orchestrator's check
+
+Round 1, at `090df7f`. A fresh verifier ran the held-back checks on the real page. It got through 9 of 14 before its script died.
+
+| Check | Verdict | Numbers |
+|---|---|---|
+| The example, 8 proposals, 5 accepts, at 1440 by 2200 and 1440 by 900 | pass | the view 0 px and the zoom equal on all 5, the concept 498 wide throughout, 0 boxes change column. On the base the concept goes to 938 on the third accept and 3 boxes change column |
+| A reload after each accept | pass | 0 boxes differ |
+| Undo, 5 times | pass | 0 boxes differ each time |
+| Home with no accept | pass | this repo 22 of 22 and the example 5 of 5 equal on base and head, at 1440 and at 700 |
+| The switch off | pass | the base's shapes are back |
+| Scope | pass | no dependency, nothing under `spec/`, no assert removed. `tools/e2e-nested.mjs` got 2 lines, see Results |
+| This repo's own graph, a copy with its report | **fail** | the first accept in `concept-agent-orchestration` moved the concept, its intents and a constraint 1058 px to the left and the view 1230 px. Accepts 2 and 3 there moved other boxes only down, 95 to 150 px. The first accept in `concept-plugin-first` moved another concept and 3 intents 518 px to the left and one constraint 1389 px down. No base run beside it |
+| Dismiss, add by hand, a wire, the half rule, fold after accepts | not done | the script died on the fifth accept |
+
+Seen by the orchestrator: the builder's frames after the fourth accept on the example, base and lane. Base is two columns and 938 wide, the lane is one column and 498 wide. The column is tall: 8 intents and 4 proposals no longer fit a 900 px window at that zoom.
+
+So round 1 fixes the inside of a concept and not the level the concepts stand on. That is round 2.
+
+## Round 2: the top level
+
+The fault: on this repo's own graph an accept still moves boxes that have nothing to do with it, sideways and by a thousand pixels. The numbers are in the table above.
+
+A guess, not proven: the top level of the spec block is laid out by the same engine with the same packing. Concepts and constraints that no wire joins are separate components, ordered by area and packed in rows. A concept that grows by one intent changes its rank or the row's width, and the row is packed anew.
+
+Scope:
+
+13. A probe on a copy of this repo with its proposals report, on the lane's base and on its head: one accept in `concept-agent-orchestration`, then one in `concept-plugin-first`. Log what the engine was handed at the top level and what it gave back, before and after. Say which step moves the boxes, with numbers, and whether the base does the same. Write it in the builder notes before any change.
+14. The rule: a change inside a concept (an accept, a dismiss, an undo, an intent added by hand, a spec file deleted) moves no box outside that concept to the left or up. The concept keeps its x, its y and its width. It grows or shrinks at its foot. A box the grown concept would cover gives way down or to the right by the steady rule of lane 18, and comes back when the concept shrinks.
+15. The top level is worked out again only on a load, or when a box is added to or taken from the top level itself.
+16. An undo of an accept puts every box of the graph back, 0 px.
+17. Live and fresh may differ at the top level now, because a fresh load is free to pack. Measure it and print it, do not bound it: after 1, 3 and 5 accepts on the copy of this repo, how many boxes stand elsewhere after a reload and by how much. On the example the reload check of step 10 still holds.
+18. Home with no accept does not move: 0 boxes of this repo and of the example differ from the lane's base.
+19. One switch in `LAYOUT_TUNING` gives back round 1's behaviour.
+20. Checks. Unit tests for the rule. A step on the copy of this repo, as a function of its own: 3 accepts by Enter in the largest concept and 2 in another. On each: 0 boxes outside the concept moved left or up, the concept's x, y and width equal, every box that moved is named with how far, the view 0 px unless the half rule lets it move. Then 5 undos: 0 px. Then the measurement of step 17.
+21. Frames under `.runs/frames-lane23/round2/`: this repo's copy before the first accept, after the first and after the fifth, same view, on round 1's head and on round 2's.
+
+Files, beside the list above: `tools/e2e-fold.mjs` or `tools/e2e-nested.mjs` for the new step only, whichever already has the copy of this repo with its report.
+
+Stop after step 13 if the cause is not the layout of the top level. Stop if the rule needs more than the loader and the layout folder, or if home with no accept moves. 90 minutes.
+
+## Round 2: builder notes
