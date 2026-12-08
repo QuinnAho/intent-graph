@@ -19,7 +19,7 @@ import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dumpSelection, pageState, viewProblem, waitSelected } from './e2e-select-probe.mjs';
+import { dumpFocus, dumpSelection, pageState, viewProblem, waitSelected } from './e2e-select-probe.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -450,9 +450,24 @@ try {
   if (back !== CONCEPT) await fail(`Shift+Tab back from the last proposal did not reach the row ${CONCEPT}: ${backWalk.map((w) => (w ?? 'none').replace('inferred:inf-', '')).join(' ')}`);
   console.log(`ok tab through (${secs()}s) - Tab reached ${reachedC.size} of ${IN_CONCEPT} proposals of the open column, drawn or not, Shift+Tab walked back to its own row`);
   await page.locator(`[data-fold-row="${CONCEPT}"]`).focus();
+  // the walk left the view down the column. the row holds the focus, and some of its proposals are drawn beside it
+  const kidsDrawn = () => page.evaluate(() => document.querySelectorAll('.react-flow__node[data-id^="inferred:inf-c"]').length);
+  const kids0 = await kidsDrawn();
+  if (kids0 === 0) await fail(`before Space no proposal of the open column is drawn: ${await dumpFocus(page, runDir, 'fold-before-space', CONCEPT)}`);
   await page.keyboard.press(' ');
-  await page.waitForFunction((k) => document.querySelector(`[data-fold-row="${k}"]`)?.getAttribute('data-fold-open') === 'false', CONCEPT, { timeout: SHOW_LIMIT_MS }).catch(() => {});
-  if ((await page.evaluate(readFold)).rows.find((r) => r.key === CONCEPT)?.open !== false) await fail('Space on the row did not fold');
+  // Space folds the column. the view stays where it was, so the row (it moves up to the concept's foot) can leave the drawn window,
+  // and then the proof is that the proposals drawn beside it are gone. while it is drawn its own state must say folded
+  await page.waitForFunction((k) => {
+    const row = document.querySelector(`[data-fold-row="${k}"]`);
+    const kids = document.querySelectorAll('.react-flow__node[data-id^="inferred:inf-c"]').length;
+    return row?.getAttribute('data-fold-open') === 'false' || (row === null && kids === 0);
+  }, CONCEPT, { timeout: SHOW_LIMIT_MS }).catch(() => {});
+  const rowNow = (await page.evaluate(readFold)).rows.find((r) => r.key === CONCEPT);
+  if (rowNow ? rowNow.open !== false : (await kidsDrawn()) !== 0) await fail(`Space on the row did not fold: ${await dumpFocus(page, runDir, 'fold-space', CONCEPT)}`);
+  await page.locator('[data-state-bar]').click({ position: { x: 2, y: 2 } });
+  // the walk left the view down the column and the folded row may be outside the drawn window, the page only draws what is near the view. F fits all, and the row must be drawn before Tab can reach it
+  await page.keyboard.press('f');
+  await page.waitForFunction((k) => document.querySelector(`[data-fold-row="${k}"]`) !== null, CONCEPT, { timeout: SHOW_LIMIT_MS }).catch(() => {});
   await page.locator('[data-state-bar]').click({ position: { x: 2, y: 2 } });
   const reached = [];
   let ring = false;
@@ -465,7 +480,7 @@ try {
     });
     if (at && !reached.includes(at.key)) { reached.push(at.key); ring = ring || at.ring; }
   }
-  if (reached.length < 2) await fail(`Tab reached ${reached.length} of 2 fold rows`);
+  if (reached.length < 2) await fail(`Tab reached ${reached.length} of 2 fold rows: ${reached.join(' ')} ${await dumpFocus(page, runDir, 'fold-tab-rows', CONCEPT)}`);
   if (!ring) await fail('a fold row with the focus shows no ring');
   console.log(`ok keys (${secs()}s) - Enter unfolds, Tab from the open row goes to its first proposal ${tabTo.at}, Space folds, Tab reaches ${reached.join(' then ')} with a ring`);
 
