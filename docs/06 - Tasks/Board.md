@@ -5,7 +5,7 @@ updated: 2026-12-06
 
 Open work only. A finished lane moves to the [[Devlog]] in the same turn. Rules: [[How We Work]]. Faults and limits that are known and still open: [[Known]].
 
-`main` and `day-2` are equal since 2026-12-07: everything up to lane 18 and its polish round is on both. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
+`main` holds everything up to lane 18 and its polish round. `day-2` is ahead of it since 2026-12-08, see the handoff below. New lanes branch from `day-2`. Green and verified lanes merge into `day-2` and then into `main`: the owner gave a standing OK for that late on 2026-11-27. Frames of anything visual still go to the owner, in the same report.
 
 ## Lanes with a go
 
@@ -20,22 +20,20 @@ The owner on 2026-12-07, paraphrased: this grows into the next IDE, and it has t
 | 22 fast click | A click answers in 100 ms and the page settles in well under a second: profile, React Flow 13, unchanged nodes stay the same object, changes sent by id, a budget check in the gate | go on 2026-12-07 (call 22). After lanes 21 and 23, before lane 20. Four parts, a builder each: the measure, the same objects, React Flow 13, changes by id. Note: [[fast-click]] |
 | 15 what the AI is thinking | For a proposal: what the model was shown and why it said so. For drift: the judge's reasons. For an agent at work: its task | after lane 20. The note is drafted, see [[thinking]] (held-back checks in `.runs/day-4/held-out/thinking.md`). Its part D asks the model for a short "why" per proposal and waits for the owner's yes |
 
-### Handoff (2026-12-08, about 3:30 AM)
+### Handoff (2026-12-08, about 7:45 AM)
 
-- `day-2` is ahead of `main` and pushed. On it and not on `main`: the proposed [[0034-a-graph-first-ide-on-things-that-last]] with its research notes, lane 19 (merge `d0c76ce`) and the fix of the first open jump (merge `98fa3b2`). `main` is where it was on 2026-12-07 and moves on the owner's word.
-- Lane 19, gate on the merged head: 20 of 20 runs, 742 tests. Its verifier: 10 pass, 3 fail, 4 measured, 4 not proven of 21. One fail is fixed (clicks at one spot in a narrow window), one is open (call 26), the rest is in [[Known]]. The table and the frames are in [[next-proposal]].
-- `e2e-nested` failed about 1 run in 10 with "the title moved 482 px on open", on `main` too. Found by a probe and fixed with one call: the last section of [[steady-boxes]].
-- Not run: `e2e-extension`. VS Code on the dev PC has an update waiting and will not start a second window until it restarts.
+- `day-2` is ahead of `main` and pushed. On it and not on `main`: the proposed [[0034-a-graph-first-ide-on-things-that-last]], lane 19, the first open jump fix, lane 21 (merge `f95142e`), the `e2e-fold` script fix (merge `1a4536a`) and lane 23 (merge `b360c5e`). `main` is where it was on 2026-12-07 and moves on the owner's word.
+- Gate on the merged head `b360c5e`: 766 tests, 11 of 15 runs. The 4 fails are the 1500 ms bounds of `e2e-fold` and `e2e-nested` alone. The dev machine was busy all night with other work (CPU 50 to 100 percent), and the base fails those bounds the same way. See [[Known]].
+- Lane 22 is in work on the branch `fast-click`, with `day-2` merged in. Part A (the measure, `tools/e2e-speed.mjs`) and part B (the same objects) are built: a select on this repo's graph renders 2 to 4 node components where it rendered 2861, in 17 ms where it took 743. An unfold and an open still take 1.4 s. Part B's second round (a node that only moved stays unmounted) builds in `.wt/fast-click`. Part D (the way from a file to the page) builds in `.wt/fast-wire` on the branch `fast-wire` and merges into `fast-click` after it. Part C (React Flow 13) comes last and only stays if it measures faster.
+- Not run: `e2e-extension`. The lane 22 verifier has not run yet: its held-back checks are with the run records of 2026-12-08.
 - ADR 0034 waits for the owner's yes. No lane builds on it before that.
-
-Nothing the orchestrator started is running. No lane is in work.
+- The owner's yes to everything open, given on 2026-12-08 for the night, was used for call 26 only. Every other call below is as it was.
 
 Next, in order:
 
-1. Lane 21, quiet marks ([[quiet-marks]]). The held-back checks of lanes 20 and 21 are with the run records of 2026-12-07.
-2. Call 26 if the owner says yes, then lane 22, the fast click. Its note and its held-back checks are not written yet.
-3. Lane 20, the docked panel ([[details-dock]]), then lane 15.
-4. Delete the merged worktrees `.wt/next-proposal`, `.wt/first-open-jump` and `.wt/steady-boxes` with their branches, and what is left under `.wt`, once nothing runs from there. Run `e2e-extension` after VS Code has restarted.
+1. Lane 22: gate and verify part B, merge part D into the branch, gate again, then part C, then merge into `day-2`.
+2. Lane 20, the docked panel ([[details-dock]]). Its note was read at an older commit: check its lines against the code after lane 22 before it starts. Then lane 15.
+3. Delete the merged worktrees under `.wt` with their branches once nothing runs from there (`next-proposal`, `first-open-jump`, `steady-boxes`, `quiet-marks`, `accept-places`, `fold-flake`, and the gate and verify checkouts). Run `e2e-extension` after VS Code has restarted.
 
 Also open:
 
