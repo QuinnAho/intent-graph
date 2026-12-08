@@ -97,6 +97,13 @@ Looked at before the start, the builder adds what it finds:
 
 ## Builder notes
 
+- Base: `verify all` PASS, 742 tests, at `5e236d4`.
+- Step 1, the probe. The example with the sheet's eight proposals (titles 29 to 87), five accepts through the server's api, the graph saved after each and loaded through the real loader in a unit-test probe with `runLayout` wrapped to log what ELK was handed and gave back. Each layout makes one ELK call at the concept's level: band 0 only, the declared children, 4 to 9 boxes of 420 px wide and 94 to 148 high, and 0 wires between them (every wire of the example leaves the concept or ends in the code block).
+- What ELK gave, the concept's box after each: 498 by 608, 498 by 722, 498 by 890 (one column, x 30), then on accept 3 two columns at x 30 and 470, 938 by 662, and 938 by 662, 938 by 812 on accepts 4 and 5. Children swap columns between accepts (sheet-2 from x 30 to 470 on accept 4, back on 5). The page itself, driven the same way, gave the same widths on the same accepts: 498, 498, 938, 938, 938.
+- The guess holds. No wire joins the children, so each is a component of its own (`elk.separateConnectedComponents`, on by default). ELK lays out each one alone and packs them in rows, smallest area first, with a row as wide as about the square root of the total area times `elk.aspectRatio` (default 1.6): 20 px between boxes (the component spacing), which is the 470 = 30 + 420 + 20. Numbers: total area 267 120 px² (6 children) gives a row of about 827 px, under the 860 two boxes need, so one column. 314 160 px² (7 children) gives about 897, so two. A change of count or of one height flips it.
+- Refuted alternatives, same inputs: `elk.aspectRatio` 0.1 gives one column at every count, 4 to 9 children, with the same 20 px between boxes, so a concept that was one column keeps its height to the pixel. `elk.separateConnectedComponents` off also gives one column, but puts the children in one layer with 64 px between them, so every concept grows (4 children 514 to 646 px) and home would move. `elk.aspectRatio` 100 gives one row.
+- So the cause is the layout of the concept's level, the packing of separate components, and an option at that level is the smallest change (step 6, first preference). Every concept of this repo is one column at home today (6 concepts, all children at x 54), so a low aspect ratio inside a box should move no home box.
+
 ## Results
 
 ## Orchestrator's check
