@@ -5,7 +5,7 @@
 
 import type { Node } from '@xyflow/react';
 import { Equal, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react';
 
 import { getNodeIcon, type NodeKind } from '../graph/nodes/nodeIcons.js';
 import { DriftMark, RobotIcon, StatusMark, type CheckStatus, type DriftInfo } from '../graph/nodes/shared/nodeChrome.js';
@@ -22,6 +22,7 @@ import { CREATE_TUNING } from './edit-tuning.js';
 import { MARK_TUNING, PANEL_TUNING } from '../graph/view-tuning.js';
 import { NO_CHECK_HOW, NO_CHECK_WORDS, nodeMark, pendingTitle } from './glance-model.js';
 import { sheetTopPx } from './next-proposal-model.js';
+import { FoldButton, useDocked } from './DockParts.js';
 
 const PANEL: CSSProperties = {
   position: 'absolute',
@@ -52,15 +53,37 @@ const SHEET: CSSProperties = {
   width: 'auto',
   maxHeight: `calc(${PANEL_TUNING.sheetShare * 100}% - ${PANEL_TUNING.margin}px)`,
 };
-const isSheet = (): boolean => window.innerWidth < PANEL_TUNING.sheetBelowPx;
+// lane 20: in the dock the panel is the dock's content. no layer, no shadow, it fills the column and scrolls inside it
+const DOCKED: CSSProperties = {
+  ...PANEL,
+  position: 'relative',
+  top: 'auto',
+  right: 'auto',
+  bottom: 'auto',
+  width: 'auto',
+  flex: '1 1 auto',
+  minHeight: 0,
+  zIndex: 'auto',
+  background: 'transparent',
+  border: 'none',
+  borderRadius: 0,
+  boxShadow: 'none',
+};
+// the place is worked out once for the page from the window's width (Dock.tsx), with the dock off it is the sheet or the float as before
 function usePanelStyle(): CSSProperties {
-  const [sheet, setSheet] = useState(isSheet);
-  useEffect(() => {
-    const on = (): void => setSheet(isSheet());
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, []);
-  return sheet ? SHEET : PANEL;
+  const place = useUiStore((s) => s.panelPlace);
+  return place === 'dock' ? DOCKED : place === 'sheet' ? SHEET : PANEL;
+}
+
+/** the X, or in the dock the fold button in its place */
+function CloseOrFold(props: { onClose: () => void }): JSX.Element {
+  const docked = useDocked();
+  if (docked) return <FoldButton />;
+  return (
+    <button type="button" style={ICON_BUTTON} aria-label="Close panel" onClick={props.onClose}>
+      <X size={16} />
+    </button>
+  );
 }
 
 const HEADER: CSSProperties = { display: 'flex', alignItems: 'center', gap: '8px', minHeight: '24px' };
@@ -163,9 +186,7 @@ function KindHeader(props: { kind: string; file?: string; unsaved?: boolean; onC
           ● Unsaved
         </span>
       ) : null}
-      <button type="button" style={ICON_BUTTON} aria-label="Close panel" onClick={props.onClose}>
-        <X size={16} />
-      </button>
+      <CloseOrFold onClose={props.onClose} />
     </div>
     {props.file ? (
       // the whole path, wrapped at slashes, never cut
@@ -584,9 +605,7 @@ function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
       <div style={HEADER}>
         <RobotIcon size={18} />
         <span style={{ fontWeight: 600 }}>Inferred intent</span>
-        <button type="button" style={ICON_BUTTON} aria-label="Close panel" onClick={clearSelection}>
-          <X size={16} />
-        </button>
+        <CloseOrFold onClose={clearSelection} />
       </div>
       <InferredActions id={node.id} />
       <div style={sheet ? SHEET_SCROLL : WIDE_SCROLL} data-inferred-scroll="">
@@ -641,13 +660,18 @@ function InferredPanel(props: { node: Node; info: InferredInfo }): JSX.Element {
   );
 }
 
-export function EditPanel(): JSX.Element | null {
+/** the panel's content. host says where it is mounted: over the canvas (float and sheet) or in the dock (lane 20), and only the one that fits the place draws */
+export function EditPanel(props: { host: 'canvas' | 'dock'; idle?: ReactNode }): JSX.Element | null {
+  const place = useUiStore((s) => s.panelPlace);
   const createParent = useUiStore((s) => s.createParent);
   const picked = useGraphStore((s) => pickEditNode(s.nodes));
   const settled = useSettledId(picked?.id ?? null);
-  const node = picked && picked.id === settled ? picked : null;
+  const docked = place === 'dock';
+  if (docked !== (props.host === 'dock')) return null;
+  // in the dock nothing moves under the pointer, so the details show at once, without the double-click wait
+  const node = picked && (docked || picked.id === settled) ? picked : null;
   if (createParent) return <CreateForm key={createParent} parent={createParent} />;
-  if (!node) return null;
+  if (!node) return docked ? <>{props.idle ?? null}</> : null;
   const info = inferredOf(node);
   if (info) return <InferredPanel key={node.id} node={node} info={info} />;
   return <NodeEditor key={node.id} node={node} />;

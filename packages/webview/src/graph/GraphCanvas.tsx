@@ -38,7 +38,8 @@ import { HoverNodeContext, hoverHolder, PinContext } from './edges/wire-context.
 import { planWires } from './edges/wire-plan.js';
 import { keepMoved, keepShallow, onlySelectionDiffers } from './same-objects.js';
 import { WireEdge } from './edges/WireEdge.js';
-import { viewToClearPanel, viewToShowPick } from './keep-in-view.js';
+import { viewInDock, viewToClearPanel, viewToShowPick } from './keep-in-view.js';
+import { dockOnlyChange, type PanelPlace } from '../app/dock-model.js';
 import { dragHold } from './drag-hold.js';
 import { calmHoverUntilMove } from './drop-calm.js';
 import { minimapShown } from './overview-model.js';
@@ -105,9 +106,14 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
   const node = props.nodeId ? props.nodes.find((n) => n.id === props.nodeId) : undefined;
   // the box moves when a live update lays the graph out again, so it is part of the trigger
   const moved = `${node?.position.x}|${node?.position.y}|${node?.width}|${node?.height}`;
+  // lane 20: in the dock a change of the canvas's size alone (a fold of the dock) is not a reason to look again
+  const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!props.nodeId || canvasWidth === 0) return undefined;
     const id = props.nodeId;
+    const key = `${id}|${moved}`;
+    if (useUiStore.getState().panelPlace === 'dock' && handled.current === key) return undefined;
+    handled.current = key;
     const frame = window.setTimeout(() => {
       const canvas = document.querySelector('.react-flow');
       const drawn = Array.from(document.querySelectorAll('.react-flow__node')).find((e) => e.getAttribute('data-id') === id);
@@ -127,8 +133,11 @@ function KeepInView(props: { nodeId: string | null; nodes: ReadonlyArray<Node> }
         box = { x: inner.internals.positionAbsolute.x, y: inner.internals.positionAbsolute.y, width, height };
       }
       // lane 23: the next proposal the page picked after a press (lane 19) moves the view only when less than half of it shows
-      const rule = useUiStore.getState().pagePick === id ? viewToShowPick : viewToClearPanel;
-      const next = rule(box, view, { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
+      const ui = useUiStore.getState();
+      const size = { width: canvasWidth, height: canvasHeight };
+      const pagePick = ui.pagePick === id;
+      // lane 20: in the dock a click never moves the view, a page pick only when less than half of it shows
+      const next = ui.panelPlace === 'dock' ? viewInDock(box, view, size, pagePick) : (pagePick ? viewToShowPick : viewToClearPanel)(box, view, size, ui.panelPlace === 'sheet');
       if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
     }, PANEL_TUNING.settleMs);
     return () => window.clearTimeout(frame);
@@ -156,7 +165,9 @@ function KeepPickInView(): null {
         return;
       }
       const box = { ...inner.internals.positionAbsolute, width, height };
-      const next = viewToShowPick(box, rf.getViewport(), { width: canvasWidth, height: canvasHeight }, window.innerWidth < PANEL_TUNING.sheetBelowPx);
+      const place = useUiStore.getState().panelPlace;
+      const size = { width: canvasWidth, height: canvasHeight };
+      const next = place === 'dock' ? viewInDock(box, rf.getViewport(), size, true) : viewToShowPick(box, rf.getViewport(), size, place === 'sheet');
       if (next) void rf.setViewport(next, { duration: PANEL_TUNING.panMs });
     };
     go(PANEL_TUNING.pickFrames);
@@ -189,6 +200,8 @@ function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: bool
   const timer = useRef<number | null>(null);
   const idsRef = useRef(props.fitIds);
   idsRef.current = props.fitIds;
+  // lane 20: the dock as it was at the last look at the size, so a fold of the dock keeps the view
+  const dockWas = useRef<{ place: PanelPlace; folded: boolean } | null>(null);
   const fit = useCallback(
     (kind: 'all' | 'readable'): void => {
       const s = rf;
@@ -220,10 +233,19 @@ function PageFitter(props: { fitIds: ReadonlyArray<string> | null; enabled: bool
   // the first fit, before the first paint so the view never flashes at the default place
   useLayoutEffect(() => {
     if (!props.enabled || !ready || last.current !== null || width <= 0 || height <= 0) return;
+    dockWas.current = { place: useUiStore.getState().panelPlace, folded: useUiStore.getState().dockFolded };
     fit('readable');
   }, [props.enabled, ready, width, height, fit]);
   useEffect(() => {
     if (last.current === null) return undefined;
+    const ui = useUiStore.getState();
+    const dock = { place: ui.panelPlace, folded: ui.dockFolded };
+    const was = dockWas.current;
+    dockWas.current = dock;
+    if (was !== null && dockOnlyChange(was, dock)) {
+      last.current = { width, height };
+      return undefined;
+    }
     if (!shouldRefit({ last: last.current, now: { width, height }, moved: props.moved.current, thresholdPx: FIT_TUNING.refitPx })) return undefined;
     if (timer.current !== null) return undefined;
     const wait = Math.max(0, FIT_TUNING.refitMs - (Date.now() - lastAt.current));

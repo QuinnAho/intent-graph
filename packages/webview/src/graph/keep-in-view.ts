@@ -34,6 +34,11 @@ export function viewToClearPanel(node: Box, view: View, canvas: { width: number;
   const inside =
     left >= free.x && top >= free.y && left + node.width * view.zoom <= free.x + free.width && top + node.height * view.zoom <= free.y + free.height;
   if (inside) return null;
+  return centreIn(free, node, view);
+}
+
+// the view that centres the node in the area, zoomed out only as far as it must to fit, never in
+function centreIn(free: Box, node: Box, view: View): View {
   const fit = Math.min(free.width / node.width, free.height / node.height);
   const zoom = Math.max(PANEL_TUNING.minZoom, Math.min(view.zoom, fit));
   return {
@@ -59,4 +64,16 @@ export function shareInside(node: Box, view: View, area: Box): number {
 export function viewToShowPick(node: Box, view: View, canvas: { width: number; height: number }, sheet = false): View | null {
   if (shareInside(node, view, freeArea(canvas, true, sheet)) >= PANEL_TUNING.pickShowShare) return null;
   return viewToClearPanel(node, view, canvas, sheet);
+}
+
+/**
+ * lane 20: with the dock the canvas holds no panel, the dock is beside it. a person's click never moves the view.
+ * a node the page picked (a count in the bar, Add intent, ?focus=, the next proposal) comes into the canvas only
+ * when less than pickShowShare of it shows, and no room is kept for a panel
+ */
+export function viewInDock(node: Box, view: View, canvas: { width: number; height: number }, pagePick: boolean): View | null {
+  if (!pagePick) return null;
+  const free = freeArea(canvas, false);
+  if (shareInside(node, view, free) >= PANEL_TUNING.pickShowShare) return null;
+  return centreIn(free, node, view);
 }

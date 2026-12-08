@@ -108,6 +108,14 @@ Looked at before the start, the builder adds what it finds:
 
 ## Builder notes
 
+### The probe of the canvas's width (first, as the stop clause asks)
+
+- The canvas area and the dock are two flex children of the middle row (`W/app/App.tsx`). The legend moved into the canvas area, so it still lies over the canvas's right side and not over the dock.
+- React Flow keeps zoom and translate when its own box changes width: the transform counts from the top left, so only the right edge shows more or less. What did move the view was `PageFitter`: a change of width over `refitPx` (8) fits again while the person has not moved the view, and a fold changes the width by 352 px. The fix: `PageFitter` remembers the dock's place and fold at its last look, and when only the fold changed (`dockOnlyChange` in `W/app/dock-model.ts`) it takes the new size as seen and does not fit. A real resize of the window still fits as before.
+- `KeepInView` ran again on any change of the canvas's size. In the dock it now looks again only when the selected node or its box changed, not when the canvas alone did.
+- Measured with `tools/e2e-dock.mjs` on this repo's graph, read only: a fold and an open by button and by the key D at 1440 and at 900 px leave zoom and translate equal (0 px), the canvas grows by 352 px. The stop condition is not met.
+- The guess of the brief held: nothing else read `window.innerWidth` for the canvas's size. `legendCover` gets the canvas's width already, its window test is the legend's own full-width rule under 700 px, which the dock never reaches (it starts at 900). The sheet test in `KeepInView` and `KeepPickInView` now reads the place from the store (`panelPlace`), set from the window's width in one listener in `W/app/Dock.tsx`. The bar's narrow rules stay on the window: the bar spans the window, dock included.
+
 ## Results
 
 ## Orchestrator's check

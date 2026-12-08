@@ -6,6 +6,8 @@
 import { create } from 'zustand';
 
 import { readEditConfig, type EditConfig } from '../transport/edit-api.js';
+import { panelPlace, type PanelPlace } from '../app/dock-model.js';
+import { DOCK_TUNING, PANEL_TUNING } from '../graph/view-tuning.js';
 
 export const STORE_UI_SLICE_PLACEHOLDER = 'store-ui-slice';
 
@@ -50,6 +52,11 @@ interface UiState {
   readonly panelFocusId: string | null;
   /** the legend beside the canvas, opened from the "?" at the end of the state bar */
   readonly legendOpen: boolean;
+  /** lane 20: where the details show for the window's width now, and whether the dock is folded to its rail (remembered) */
+  readonly panelPlace: PanelPlace;
+  readonly dockFolded: boolean;
+  setPanelPlace(place: PanelPlace): void;
+  setDockFolded(folded: boolean): void;
   /** folds that are open (lane 12): concept ids, and the root box id. a reload starts with none. */
   readonly unfolded: ReadonlySet<string>;
   /** a move of the view the canvas makes once, so a concept stays put on screen when it folds. seq bumps each time. */
@@ -121,6 +128,32 @@ function rememberLegendOpened(): void {
   }
 }
 
+// lane 20: the dock's fold is remembered the way the legend's first open is
+const DOCK_FOLDED_KEY = 'intentgraph.dock.folded';
+function dockFoldedBefore(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(DOCK_FOLDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function rememberDockFolded(folded: boolean): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.setItem(DOCK_FOLDED_KEY, folded ? '1' : '0');
+  } catch {
+    // nothing to remember into
+  }
+}
+const DOCK_RULES = { on: DOCK_TUNING.on, fromPx: DOCK_TUNING.fromPx, sheetBelowPx: PANEL_TUNING.sheetBelowPx };
+/** the place for a window this wide, by the tuned rules */
+export const placeFor = (windowWidth: number): PanelPlace => panelPlace(windowWidth, DOCK_RULES);
+// what needs the panel opens a folded dock: the add form, and the cursor sent to the title
+const unfold = (s: { dockFolded: boolean }): { dockFolded?: boolean } => {
+  if (!s.dockFolded) return {};
+  rememberDockFolded(false);
+  return { dockFolded: false };
+};
+
 export const useUiStore = create<UiState>((set, get) => ({
   editConfig: readEditConfig(undefined),
   createParent: null,
@@ -132,7 +165,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   panelDirtyId: null,
   panelFocusId: null,
   setEditConfig: (editConfig) => set({ editConfig }),
-  openCreate: (parent) => set({ createParent: parent }),
+  openCreate: (parent) => set((s) => ({ createParent: parent, ...unfold(s) })),
   closeCreate: () => set({ createParent: null }),
   setPendingSelect: (pendingSelect) => set({ pendingSelect }),
   bumpGraphVersion: () => set((s) => ({ graphVersion: s.graphVersion + 1 })),
@@ -152,7 +185,16 @@ export const useUiStore = create<UiState>((set, get) => ({
   clearNotice: () => set({ notice: null }),
   setSelectedWire: (selectedWire) => set((s) => (s.selectedWire === selectedWire ? s : { selectedWire })),
   setPanelDirtyId: (panelDirtyId) => set((s) => (s.panelDirtyId === panelDirtyId ? s : { panelDirtyId })),
-  setPanelFocusId: (panelFocusId) => set({ panelFocusId }),
+  setPanelFocusId: (panelFocusId) => set((s) => (panelFocusId === null ? { panelFocusId } : { panelFocusId, ...unfold(s) })),
+  panelPlace: placeFor(typeof window !== 'undefined' ? window.innerWidth : 1280),
+  dockFolded: dockFoldedBefore(),
+  setPanelPlace: (place) => set((s) => (s.panelPlace === place ? s : { panelPlace: place })),
+  setDockFolded: (folded) =>
+    set((s) => {
+      if (s.dockFolded === folded) return s;
+      rememberDockFolded(folded);
+      return { dockFolded: folded };
+    }),
   legendOpen: false,
   setLegendOpen: (legendOpen) =>
     set((s) => {

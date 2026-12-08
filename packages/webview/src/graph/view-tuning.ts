@@ -244,6 +244,19 @@ export const PANEL_TUNING = {
   sheetBodyMinPx: 96,
 } as const;
 
+// lane 20: the details dock at the right of the canvas, always there from fromPx of window width up
+export const DOCK_TUNING = {
+  // off gives back the floating panel over the canvas, as before lane 20
+  on: true,
+  // from this window width up the panel is a dock beside the canvas, under it the sheet at the foot
+  fromPx: 900,
+  width: 380,
+  // the folded dock is a rail this wide with the button that opens it
+  railPx: 28,
+  // the key that folds and opens the dock, with no modifier and no text field focused
+  foldKey: 'd',
+} as const;
+
 // lane 19: after an accept or a dismiss the next proposal of the same concept takes the selection, the view stays
 export const NEXT_TUNING = {
   // off gives back the old rule: the accepted intent is selected once drawn and brought into view

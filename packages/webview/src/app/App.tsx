@@ -19,6 +19,7 @@ import { proposalTab, pruneSettling } from './next-proposal-model.js';
 import { NEXT_TUNING } from '../graph/view-tuning.js';
 import { MENU_TUNING } from './direct-edit-tuning.js';
 import { EditPanel } from './EditPanel.js';
+import { Dock } from './Dock.js';
 import { Legend } from './Legend.js';
 import { StateBar } from './StateBar.js';
 import { Notice } from './Notice.js';
@@ -260,7 +261,8 @@ const SHELL_STYLE: CSSProperties = {
   flexDirection: 'column',
 };
 
-// the state bar sits above this row and the legend lies over its right side, so the canvas keeps its size
+// the state bar sits above this row. the canvas area and, from DOCK_TUNING.fromPx up, the details dock share it side by side (lane 20).
+// the legend lies over the right side of the canvas area, so opening it never changes the canvas's size
 const MIDDLE_STYLE: CSSProperties = { position: 'relative', overflow: 'hidden', display: 'flex', flex: '1 1 auto', minHeight: 0 };
 const CANVAS_AREA_STYLE: CSSProperties = { position: 'relative', flex: '1 1 auto', minHeight: 0, minWidth: 0 };
 
@@ -379,9 +381,10 @@ export function App(): JSX.Element {
         onNodesChange={handleNodesChange}
         clearPanelFor={editNodeId}
       />
-      <EditPanel />
-      </div>
+      <EditPanel host="canvas" />
       <Legend />
+      </div>
+      <Dock />
       </div>
       <Notice />
     </div>
