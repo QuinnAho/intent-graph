@@ -528,3 +528,19 @@ A few lines per milestone: what happened, why it matters, the evidence. Newest a
 
 **Evidence.** Gate on the merged head `d0c76ce`: 20 of 20 runs, 742 tests. Lane 19 alone: 24 of 25 at `aba6732`, 12 of 12 at `602f4d0`. The jump fix at `a50338e`: 14 of 15, with `e2e-nested` 10 of 10 where it was 9 of 10 twice, and its unit test fails on the old line. The one fail there was the old "accepted intent is selected" check of `e2e-readable`, whose rule lane 19 replaced. Not verified: `e2e-extension`, the narrow sheet by eye, and four checks the verifier had no time for. Agents: the builder on opus at high effort, 250k tokens. A verifier, two fixes and a probe on sonnet at medium, 151k, 90k, 130k and 96k.
 
+
+### 2026-12-08, about 5:45 AM  Lane 21 on day-2: a mark only when it says something
+
+**What happened.** A node with no check linked draws no "pending" mark any more. This repo showed 22 of them, one on every spec node, and shows none now. The panel says "No check linked" with what to do, the legend has a "no mark" line, and the bar counts as before. A node whose check is linked and has no result yet keeps its mark. One switch brings the old marks back.
+
+**Why it matters.** A mark on every node told no node from another. The first view of this repo is quieter and the titles get the room.
+
+**Evidence.** Gate at `29cc6e1`: `PASS all`, 750 tests, 12 of 12 runs of the scripts without a time bound. The two scripts with a 1500 ms bound ran base and lane in turn, 3 each, and failed about every second run on both sides, with the CPU at 52 to 100 percent from programs outside the project. Verify on the merged head `f95142e`: 750 tests. A fresh verifier: 10 of 13 held-back checks pass, one measured, one accepted (5 boxes are shorter by a text line, no place moved). The frames were looked at by the orchestrator. The table is in [[quiet-marks]].
+
+**Not verified.** `e2e-extension`. A full green run of `e2e-fold` and `e2e-nested` on a quiet machine.
+
+**Cost.** Builder: opus at high, 164k tokens, 44 minutes. Verifier: sonnet at medium, 95k tokens, 16 minutes.
+
+**Lessons.**
+
+- A time bound is only worth reading against the base run beside it. Tonight the machine was busy with other work, and a lane that draws less looked 100 ms slower until the base was run in turn with it.

@@ -9,7 +9,7 @@ import { CircleCheck, CircleDashed, CircleHelp, CircleX, Equal, OctagonAlert, Sh
 import { useContext, useEffect, type CSSProperties, type ReactNode } from 'react';
 
 import { GLANCE_TUNING } from '../../../app/glance-tuning.js';
-import { inferredKeyHint, modelDecided, pendingTitle, ROBOT_DRIFT_TITLE, ROBOT_TITLE } from '../../../app/glance-model.js';
+import { inferredKeyHint, modelDecided, nodeMark, pendingTitle, ROBOT_DRIFT_TITLE, ROBOT_TITLE } from '../../../app/glance-model.js';
 import { inferredWords, sameAsLabel, type InferredInfo } from '../../../app/inferred-model.js';
 import { useUiStore } from '../../../store/ui-slice.js';
 import { SPEC_KINDS } from '../../../transport/live-source.js';
@@ -18,7 +18,7 @@ import { RenameField } from './RenameField.js';
 import { PinContext } from '../../edges/wire-context.js';
 import { pinLabel, type PinSide } from '../../edges/wire-plan.js';
 import { wireStyle } from '../../edges/WireEdge.js';
-import { HEADER_COLORS, NEXT_TUNING, PROPOSAL_TUNING, WIRE_TUNING } from '../../view-tuning.js';
+import { HEADER_COLORS, MARK_TUNING, NEXT_TUNING, PROPOSAL_TUNING, WIRE_TUNING } from '../../view-tuning.js';
 import { chipHidden } from '../../nest-model.js';
 import { activityOf, pickLook } from '../../../app/agents-model.js';
 import { useAgentsStore } from '../../../store/agents.js';
@@ -381,6 +381,8 @@ export function NodeChrome(props: { data: NodeChromeData; headerAction?: ReactNo
   // a picked lane lights what it touches and dims the rest, its concepts stay as they are
   const data: NodeChromeData = look === 'none' || look === 'kept' ? given : { ...given, isDimmed: given.isDimmed === true || look === 'dim', ...(look === 'lit' ? { highlight: 'lead' as const } : {}) };
   const reasons = ownData?.statusReasons;
+  // lane 21: a pending node with no check linked draws no mark, its status stays on the body for scripts
+  const mark = nodeMark(data.checkStatus, reasons, MARK_TUNING.quietPending);
   const renaming = useUiStore((s) => nodeId !== null && s.renameId === nodeId);
   // a title can be renamed in place only on a spec node and only when the server takes writes
   const renamable = useUiStore((s) => s.editConfig.write) && SPEC_KINDS.has(data.kind);
@@ -426,6 +428,7 @@ export function NodeChrome(props: { data: NodeChromeData; headerAction?: ReactNo
       <div
         className="ig-node-body"
         data-pick-look={look}
+        {...(data.checkStatus ? { 'data-node-check-status': data.checkStatus } : {})}
         {...(settling ? { 'data-settling': '' } : {})}
         {...(inferred ?{ 'data-inferred': inferred.proposal_id, 'data-inferred-planned': inferred.planned ? 'true' : 'false' } : {})}
         style={{
@@ -477,7 +480,7 @@ export function NodeChrome(props: { data: NodeChromeData; headerAction?: ReactNo
             {renaming && nodeId ? <RenameField id={nodeId} label={data.label} /> : null}
           </span>
           {data.warnings && data.warnings.length > 0 ? <WarningMark warnings={data.warnings} /> : null}
-          {data.checkStatus ? <StatusMark status={data.checkStatus} {...(reasons ? { reasons } : {})} /> : null}
+          {mark ? <StatusMark status={mark} {...(reasons ? { reasons } : {})} /> : null}
           {data.drift ? <DriftMark drift={data.drift} /> : null}
           {props.headerAction}
           {showPip && data.health ? (

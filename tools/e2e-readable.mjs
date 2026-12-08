@@ -280,6 +280,9 @@ try {
       await p.waitForTimeout(500);
     }
     const v = await p.evaluate(readView, specIds);
+    // lane 21: nothing in this repo has a check linked, so no node draws a pending mark
+    const pendingMarks = await p.locator('.react-flow__node [data-check-status="pending"]').count();
+    if (pendingMarks > 0) await fail(`at ${w} ${pendingMarks} nodes of this repo draw a pending mark, no check is linked so want none`);
     if (v.zoom < FLOOR - 1e-6) await fail(`at ${w} the first view is at zoom ${v.zoom.toFixed(3)}, under ${FLOOR}`);
     if (v.textPx < TEXT_MIN_PX) await fail(`at ${w} the smallest title is ${v.textPx.toFixed(1)} px, want ${TEXT_MIN_PX} or more`);
     if (v.titlesInView === 0) await fail(`at ${w} the first view holds no whole title, it starts on empty canvas`);
@@ -435,21 +438,30 @@ try {
     await p.close();
     console.log(`ok "?" words (${secs()}s) - at 480 the "?" says "${words}" until the legend was opened once`);
   }
-  // part b: the bar names the folder and says it is live, the Checks counts, the pending mark's title
+  // part b: the bar names the folder and says it is live, the Checks counts. lane 21: the node with no check
+  // linked draws no mark, keeps its status on the node, and its panel says "No check linked" with what to do
   {
     const p = await ex(1440, 900);
     const place = await p.evaluate(() => {
       const f = document.querySelector('[data-bar-folder]');
       const live = document.querySelector('[data-bar-live]');
-      const pend = document.querySelector('.react-flow__node[data-id="intent-has-no-checks"] [data-check-status="pending"]');
-      return { folder: f?.getAttribute('data-bar-folder') ?? null, folderText: f?.textContent ?? '', live: live?.getAttribute('title') ?? null, noChecks: document.querySelector('[data-bar-no-checks]') !== null, verified: document.querySelector('[data-bar-count="verified"]') !== null, pending: pend?.getAttribute('title') ?? null };
+      const node = document.querySelector('.react-flow__node[data-id="intent-has-no-checks"]');
+      return { folder: f?.getAttribute('data-bar-folder') ?? null, folderText: f?.textContent ?? '', live: live?.getAttribute('title') ?? null, noChecks: document.querySelector('[data-bar-no-checks]') !== null, verified: document.querySelector('[data-bar-count="verified"]') !== null, mark: node?.querySelector('[data-check-status]')?.getAttribute('data-check-status') ?? null, status: node?.querySelector('[data-node-check-status]')?.getAttribute('data-node-check-status') ?? null };
     });
     if (place.folder !== basename(work) || /[\\/]/.test(place.folderText)) await fail(`the bar names the folder ${JSON.stringify(place)}, want ${basename(work)}`);
     if (!place.live || place.live.length < 10) await fail('no live mark with a title in the bar');
     if (place.noChecks || !place.verified) await fail('the example has linked checks but the bar does not count them');
-    if (!place.pending || !/verified_by/.test(place.pending)) await fail(`the pending mark's title says ${JSON.stringify(place.pending)}`);
+    if (place.mark !== null) await fail(`the node with no check linked draws a ${place.mark} mark, want none`);
+    if (place.status !== 'pending') await fail(`the node with no check linked has status ${JSON.stringify(place.status)} on it, want pending`);
+    await p.locator('.react-flow__node[data-id="intent-has-no-checks"]').click();
+    const noCheck = p.locator('[data-edit-panel="intent-has-no-checks"] [data-no-check]');
+    await noCheck.waitFor({ timeout: 5000 }).catch(() => {});
+    const words = { text: ((await noCheck.textContent({ timeout: 1000 }).catch(() => null)) ?? '').trim(), title: await noCheck.getAttribute('title', { timeout: 1000 }).catch(() => null) };
+    if (!/^No check linked/.test(words.text) || !/verified_by/.test(words.text)) await fail(`the panel of the node with no check linked says ${JSON.stringify(words.text)}`);
+    if (!words.title || !/verified_by/.test(words.title)) await fail(`the panel's no check words have the title ${JSON.stringify(words.title)}`);
+    if (await p.locator('[data-edit-panel="intent-has-no-checks"] [data-check-status]').count()) await fail('the panel of the node with no check linked draws a status mark');
     await p.close();
-    console.log(`ok bar words (${secs()}s) - folder "${place.folder}", live mark, counts with linked checks, pending says "${place.pending}"`);
+    console.log(`ok bar words (${secs()}s) - folder "${place.folder}", live mark, counts with linked checks, no mark on the unlinked node, its panel says "${words.text}"`);
   }
 
   // part c: a planned proposal reads 4.5 to 1, every pin is grabbed in 12 px and has a title, the plus says intent,
