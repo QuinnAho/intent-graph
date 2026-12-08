@@ -1112,6 +1112,40 @@ try {
   await viewSettled(page);
   if ((await viewTransform()) === tPane) await fail('a double-click on empty canvas no longer zooms');
   console.log(`ok pane menu (${secs()}s) - inside the window at the corner, closes on a wheel move, Fit view works, an empty-canvas double-click zooms`);
+  // 13 pans on its own when a Shift box select nears the edge, 12 did not (autoPanOnSelection off). a node drag keeps its auto-pan.
+  const apBytes = readFileSync(gfile, 'utf8');
+  const apPx = (a, b) => { const n = (t) => (t.match(/translate[(](-?[0-9.]+)px, ?(-?[0-9.]+)px[)]/) ?? []).slice(1).map(Number); const [x0, y0] = n(a); const [x1, y1] = n(b); return Math.round(Math.hypot(x1 - x0, y1 - y0)); };
+  await page.keyboard.press('Escape');
+  await page.mouse.click(30, 400, { button: 'right' });
+  await page.locator('[data-menu-item="fit-view"]').click();
+  await viewSettled(page);
+  const apNear = await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const apTo = { x: apNear.w - 15, y: apNear.h - 15 };
+  const apStart = await emptyCanvasPoint(page);
+  const apView0 = await viewTransform();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(apStart.x, apStart.y);
+  await page.mouse.down();
+  await page.mouse.move(apTo.x, apTo.y, { steps: 16 });
+  await page.waitForTimeout(700);
+  const apBoxView = await viewTransform();
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  if (apPx(apView0, apBoxView) !== 0) await fail(`a Shift box select held 15 px from the edge moved the view: ${apView0} then ${apBoxView}`);
+  await page.keyboard.press('Escape');
+  await page.mouse.click(30, 400);
+  await viewSettled(page);
+  const apBefore = await drawnBox(page, nodeSel(gid), gid);
+  const apView1 = await viewTransform();
+  let apNodeView = apView1;
+  await dragMouse(page, { x: apBefore.x + 40, y: apBefore.y + 14 }, apTo, { hold: async () => { await page.waitForTimeout(700); apNodeView = await viewTransform(); } });
+  if (apPx(apView1, apNodeView) < 20) await fail('a node drag held 15 px from the edge did not pan the view');
+  await page.waitForTimeout(NOTHING_WRITTEN_WAIT_MS);
+  if (readFileSync(gfile, 'utf8') !== apBytes) await fail('the node drag at the edge wrote the file');
+  await page.mouse.click(30, 400, { button: 'right' });
+  await page.locator('[data-menu-item="fit-view"]').click();
+  await viewSettled(page);
+  console.log(`ok edge auto-pan (${secs()}s) - a Shift box select held 15 px from the edge: view moved ${apPx(apView0, apBoxView)} px, a node drag there moved the view ${apPx(apView1, apNodeView)} px`);
 
   // the whole flow from the keyboard: select, F2, type, Enter, menu key, arrows, Enter
   const kid = 'intent-has-no-checks';

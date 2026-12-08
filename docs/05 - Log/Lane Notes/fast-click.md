@@ -61,7 +61,10 @@ Read on 2026-12-08 at `435a0db`. `W/` is `packages/webview/src/`. Research with 
 12. Read the official release note and migration guide first and write the recipe in the builder notes: each breaking change that touches a file of ours, with the file.
 13. Upgrade `@xyflow/react` to the newest 13.0.x in one commit that holds the upgrade and nothing else, so it can be taken back alone.
 14. Every gate script green. The table again, 3 runs, as "after C".
-15. If any row is more than 20 percent slower than "after B", or the gate cannot go green in two tries, take the upgrade commit back, stay on 12 and write the numbers. That is a good result.
+15. If any row is more than 20 percent slower than "after B", or the gate cannot go green in two tries, take the upgrade commit back, stay on 12 and write the numbers. That is a good result.
+
+16. 13 pans the view by itself when a Shift box select nears the edge, 12 did not. The prop is `autoPanOnSelection` (default `true` in 13, next to `autoPanOnNodeDrag` and `autoPanOnConnect`), set to `false` in `GraphCanvas.tsx`.
+    Read at https://reactflow.dev/api-reference/react-flow and in `packages/react/src/types/component-props.ts` of the xyflow repo at the tag `@xyflow/react@13.0.3`. `tools/e2e-edit.mjs` has a step: box select 15 px from the edge moves the view 0 px, a node drag there still pans.
 
 ### Part D: changes by id on the wire
 

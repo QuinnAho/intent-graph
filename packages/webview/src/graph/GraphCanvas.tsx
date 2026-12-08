@@ -723,6 +723,8 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         // 13's default of 1 starts a move only once the pane is dragged. 12 started it on the press, and a press on
         // the pane counts as the person moving the view (handleMoveStart), so a later resize does not fit again
         paneDragThreshold={0}
+        // 13 added a pan while a Shift box select nears the edge. 12 had none, so it stays off (a node drag and a wire drag keep theirs)
+        autoPanOnSelection={false}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         fitView={false}
